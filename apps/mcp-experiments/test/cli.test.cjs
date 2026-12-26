@@ -1,0 +1,86 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+
+process.env.MCP_SERVER_URL = 'http://127.0.0.1:1/mcp';
+const { main } = require('../dist/src/main.js');
+const { McpClient } = require('../dist/src/clients/mcp.client.js');
+const { OllamaClient } = require('../dist/src/clients/ollama.client.js');
+const { Evaluator } = require('../dist/src/evaluators/llm-evaluator.js');
+const { scenarios } = require('../dist/src/scenarios/scenarios.js');
+
+function setup(t) {
+  process.env.OLLAMA_HOST = 'http://127.0.0.1:1';
+  process.env.OLLAMA_MODEL = 'mock';
+  process.env.DESCRIPTION_TYPE = 'concise';
+  const log = t.mock.method(console, 'log', () => {});
+  const connect = t.mock.method(McpClient.prototype, 'connect', async () => {});
+  const close = t.mock.method(McpClient.prototype, 'close', async () => {});
+  t.mock.method(McpClient.prototype, 'listTools', async () => [{ name: 'sample' }]);
+  const chat = t.mock.method(OllamaClient.prototype, 'chat', async () => ({
+    completed: true,
+    toolCalls: [],
+    metrics: { tools: { executions: [] } },
+    history: [],
+  }));
+  const judge = t.mock.method(Evaluator.prototype, 'evaluate', async () => ({
+    passed: false,
+  }));
+  const reports = [];
+  t.mock.method(fs, 'mkdir', async () => {});
+  t.mock.method(fs, 'writeFile', async (_, json) => reports.push(JSON.parse(json)));
+  return { log, connect, close, chat, judge, reports };
+}
+
+test('list-tools only needs MCP and closes without a report', async (t) => {
+  const { log, close, chat, judge, reports } = setup(t);
+  delete process.env.OLLAMA_HOST;
+  delete process.env.OLLAMA_MODEL;
+  delete process.env.DESCRIPTION_TYPE;
+  await main(['--list-tools']);
+  assert.ok(log.mock.calls.some((c) => c.arguments[0] === 'sample'));
+  assert.equal(close.mock.callCount(), 1);
+  assert.equal(chat.mock.callCount(), 0);
+  assert.equal(judge.mock.callCount(), 0);
+  assert.equal(reports.length, 0);
+});
+
+test('rejects invalid arguments before connecting', async (t) => {
+  const { connect } = setup(t);
+  await assert.rejects(main(['--scenario', 'sc-999']), /Unknown scenario/);
+  await assert.rejects(main(['--scenario']));
+  await assert.rejects(main(['--scenario', 'sc-7', '--scenario', 'sc-2']));
+  await assert.rejects(main(['--list-tools', '--scenario', 'sc-7']));
+  assert.equal(connect.mock.callCount(), 0);
+});
+
+test('scenario selects just sc-7 and keeps the judge by default', async (t) => {
+  const { judge, chat, reports } = setup(t);
+  await main(['--scenario', 'sc-7']);
+  assert.equal(chat.mock.callCount(), 1);
+  assert.equal(judge.mock.callCount(), 1);
+  assert.equal(reports[0].results.length, 1);
+  assert.equal(reports[0].results[0].scenario.scenarioId, 'sc-7');
+});
+
+test('no-judge retains deterministic failures without a semantic verdict', async (t) => {
+  const { judge, reports } = setup(t);
+  await main(['--scenario', 'sc-7', '--no-judge']);
+  assert.equal(judge.mock.callCount(), 0);
+  assert.equal(reports[0].judgeEnabled, false);
+  const { evaluation } = reports[0].results[0];
+  assert.equal(evaluation.llmEvaluation, null);
+  assert.equal(evaluation.deterministicEvaluation.toolSelection.passed, false);
+  assert.equal(evaluation.passed, undefined);
+});
+
+test('default run evaluates the entire suite in order', async (t) => {
+  const { judge, reports } = setup(t);
+  await main([]);
+  assert.equal(judge.mock.callCount(), scenarios.length);
+  assert.equal(reports[0].reportName, 'single-mock-concise');
+  assert.deepEqual(
+    reports[0].results.map((r) => r.scenario.scenarioId),
+    scenarios.map((s) => s.id),
+  );
+});

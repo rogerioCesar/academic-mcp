@@ -10,7 +10,7 @@ COPY . .
 
 FROM base AS migrate
 
-CMD ["npm", "run", "db:migrate:neabi"]
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "apps/neabi/prisma7.config.ts"]
 
 FROM base AS build
 

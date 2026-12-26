@@ -1,35 +1,57 @@
 import 'dotenv/config';
+import { parseArgs } from 'node:util';
 import { McpClient } from './clients/mcp.client.js';
 import { OllamaClient } from './clients/ollama.client.js';
-import {
-  DESCRIPTION_TYPE,
-  OLLAMA_HOST,
-  OLLAMA_MODEL,
-} from './config/variables.js';
+import { getExperimentConfig } from './config/variables.js';
 import { scenarios } from './scenarios/scenarios.js';
 import { executeScenario } from './runner.js';
 import { createReport } from './utils/create-report.js';
 import { Evaluator } from './evaluators/llm-evaluator.js';
 
-async function main() {
+export async function main(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      'list-tools': { type: 'boolean' },
+      scenario: { type: 'string', multiple: true },
+      'no-judge': { type: 'boolean' },
+    },
+  });
+  if (values.scenario && values.scenario.length > 1) {
+    throw new Error('Specify --scenario only once.');
+  }
+  const id = values.scenario?.[0];
+  const selected =
+    id === undefined ? scenarios : scenarios.filter((s) => s.id === id);
+  if (!selected.length) {
+    throw new Error(`Unknown scenario: ${id}`);
+  }
+  if (values['list-tools'] && id !== undefined) {
+    throw new Error('Use --list-tools separately from --scenario.');
+  }
+
+  const config = values['list-tools'] ? null : getExperimentConfig();
   const mcp = new McpClient();
-  const ollama = new OllamaClient(OLLAMA_MODEL, mcp, OLLAMA_HOST);
-  const llmEvaluator = new Evaluator(OLLAMA_MODEL, OLLAMA_HOST);
-
   try {
-    console.log(`[INFO] Model: ${OLLAMA_MODEL}`);
-
     await mcp.connect();
     console.log('[INFO] MCP connected successfully.');
 
     const tools = await mcp.listTools();
     console.log(`${tools.length} tools loaded.`);
 
+    if (!config) {
+      for (const tool of tools) console.log(tool.name);
+      return;
+    }
+
+    const { model, host, descriptionType } = config;
+    console.log(`[INFO] Model: ${model}`);
+    const ollama = new OllamaClient(model, mcp, host);
+    const llmEvaluator = values['no-judge'] ? null : new Evaluator(model, host);
     const results = [];
 
-    console.log('\n[INFO] Single sector scenarios execution');
-    for (const [i, scenario] of scenarios.entries()) {
-      console.log(`\n[INFO] Scenario ${i + 1}/${scenarios.length}`);
+    for (const [i, scenario] of selected.entries()) {
+      console.log(`\n[INFO] Scenario ${i + 1}/${selected.length}`);
 
       const result = await executeScenario(
         tools,
@@ -42,12 +64,19 @@ async function main() {
       console.log(`[INFO] Scenario ${scenario.id} completed`);
     }
 
-    await createReport(`single-${OLLAMA_MODEL}-${DESCRIPTION_TYPE}`, results);
-  } catch (error) {
-    console.error(error);
+    await createReport(`single-${model}-${descriptionType}`, results, {
+      model,
+      descriptionType,
+      judgeEnabled: llmEvaluator !== null,
+    });
   } finally {
     await mcp.close();
   }
 }
 
-main();
+if (require.main === module) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

@@ -10,7 +10,7 @@ COPY . .
 
 FROM base AS migrate
 
-CMD ["npm", "run", "db:migrate:library"]
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "apps/library/prisma7.config.ts"]
 
 FROM base AS build
 

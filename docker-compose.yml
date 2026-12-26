@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql
-      - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh
+      - ./scripts/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro,Z
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_USER}"]
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_USER}"']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -71,7 +71,7 @@ services:
       PORT: 3001
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/library
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
 
   napne-api:
     depends_on:
@@ -85,7 +85,7 @@ services:
       PORT: 3002
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/napne
     ports:
-      - "3002:3002"
+      - "127.0.0.1:3002:3002"
 
   neabi-api:
     depends_on:
@@ -99,7 +99,7 @@ services:
       PORT: 3003
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/neabi
     ports:
-      - "3003:3003"
+      - "127.0.0.1:3003:3003"
 
   assistance-api:
     depends_on:
@@ -113,7 +113,7 @@ services:
       PORT: 3004
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/student_assistance
     ports:
-      - "3004:3004"
+      - "127.0.0.1:3004:3004"
 
   mcp-server:
     depends_on:
@@ -132,7 +132,7 @@ services:
       NEABI_API_URL: http://neabi-api:3003
       ASSISTANCE_API_URL: http://assistance-api:3004
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   postgres_data:

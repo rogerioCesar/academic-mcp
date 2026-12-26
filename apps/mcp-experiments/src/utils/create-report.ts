@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from 'fs/promises';
-import { DESCRIPTION_TYPE, OLLAMA_MODEL } from '../config/variables.js';
+import type { executeScenario } from '../runner.js';
 
 export async function createReport(
-  reportName: string = 'report',
-  results: any,
+  reportName: string,
+  results: Awaited<ReturnType<typeof executeScenario>>[],
+  options: { model: string; descriptionType: string; judgeEnabled: boolean },
 ) {
   console.log('\n[REPORT] Writing report');
   const now = new Date();
@@ -15,8 +16,9 @@ export async function createReport(
     JSON.stringify(
       {
         reportName,
-        descriptionType: DESCRIPTION_TYPE,
-        model: OLLAMA_MODEL,
+        descriptionType: options.descriptionType,
+        model: options.model,
+        ...(!options.judgeEnabled && { judgeEnabled: false }),
         results,
       },
       null,

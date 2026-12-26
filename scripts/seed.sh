@@ -1,6 +1,7 @@
 #!/bin/bash
+set -euo pipefail
 
-cd ./apps/academic-platform
+cd "$(dirname "$0")/../apps/academic-platform"
 
 npx prisma db seed --config apps/library/prisma7.config.ts
 npx prisma db seed --config apps/napne/prisma7.config.ts

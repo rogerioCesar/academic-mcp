@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/coverage
+**/.nest
+**/*.log
+**/*.tsbuildinfo
+**/src/generated/prisma
+.git

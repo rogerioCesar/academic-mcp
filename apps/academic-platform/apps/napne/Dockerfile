@@ -10,7 +10,7 @@ COPY . .
 
 FROM base AS migrate
 
-CMD ["npm", "run", "db:migrate:napne"]
+CMD ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "apps/napne/prisma7.config.ts"]
 
 FROM base AS build
 

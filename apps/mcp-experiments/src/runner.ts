@@ -8,7 +8,7 @@ export async function executeScenario(
   tools: Tool[],
   scenario: Scenario,
   ollama: OllamaClient,
-  evaluator: Evaluator,
+  evaluator: Evaluator | null,
 ) {
   console.log(`[RUNNER] Running scenario: ${scenario.id}`);
   console.log(`[RUNNER] Scenario prompt: ${scenario.prompt}`);
@@ -33,20 +33,25 @@ export async function executeScenario(
   );
   console.log('[RESULT] Deterministic evaluation:', evaluation);
 
-  const toolsToEvaluate = metrics.tools.executions.map(
-    ({ durationMs, ...rest }) => rest,
-  );
+  let llmEvaluation = null;
+  if (evaluator) {
+    const toolsToEvaluate = metrics.tools.executions.map(
+      ({ durationMs, ...rest }) => rest,
+    );
 
-  console.log('\n[INFO] running llm evaluation');
-  const llmEvaluation = await evaluator.evaluate({
-    scenario: {
-      name: scenario.name,
-      prompt: scenario.prompt,
-      expectedTools: scenario.expectedTools,
-    },
-    toolExecutions: toolsToEvaluate,
-    history,
-  });
+    console.log('\n[INFO] running llm evaluation');
+    llmEvaluation = await evaluator.evaluate({
+      scenario: {
+        name: scenario.name,
+        prompt: scenario.prompt,
+        expectedTools: scenario.expectedTools,
+      },
+      toolExecutions: toolsToEvaluate,
+      history,
+    });
+  } else {
+    console.log('[INFO] Semantic evaluation disabled (--no-judge).');
+  }
 
   return {
     scenario: {
