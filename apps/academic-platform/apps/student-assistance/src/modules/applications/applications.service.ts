@@ -1,3 +1,4 @@
+import { businessNow } from '@app/common';
 import {
   ConflictException,
   Injectable,
@@ -24,7 +25,7 @@ export class ApplicationsService {
       throw new ConflictException('Aid call is not open');
     }
 
-    const now = new Date();
+    const now = businessNow();
     if (now < aidCall.openAt || now > aidCall.closesAt) {
       throw new ConflictException('Outside the submission window');
     }
@@ -48,6 +49,7 @@ export class ApplicationsService {
         callId,
         studentId: dto.studentId,
         status: ApplicationStatus.SUBMITTED,
+        submittedAt: now,
       },
     });
   }

@@ -1,3 +1,4 @@
+import { businessNow } from '@app/common';
 import {
   BadRequestException,
   Injectable,
@@ -16,7 +17,8 @@ export class LoansService {
   async create(dto: CreateLoanDto) {
     const dueDate = new Date(dto.dueDate);
 
-    if (dueDate <= new Date()) {
+    const now = businessNow();
+    if (dueDate <= now) {
       throw new BadRequestException('Due date must be in the future');
     }
 
@@ -44,6 +46,7 @@ export class LoansService {
           userId: dto.userId,
           materialId: dto.materialId,
           dueDate,
+          loanDate: now,
         },
         include: { material: true },
       });
@@ -109,7 +112,7 @@ export class LoansService {
         where: { id },
         data: {
           status: LoanStatus.RETURNED,
-          returnedAt: new Date(),
+          returnedAt: businessNow(),
         },
         include: { material: true },
       });
