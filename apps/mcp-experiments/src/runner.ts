@@ -1,7 +1,9 @@
 import { Tool } from '@modelcontextprotocol/client';
 import { OllamaClient } from './clients/ollama.client.js';
 import { Scenario } from './types/scenarios.types.js';
-import { evaluateScenario } from './evaluators/deterministic-evaluator.js';
+import { score as scoreRun } from './benchmark/score.js';
+import type { Raw, Change } from './benchmark/effects.js';
+import type { Snapshot } from './benchmark/session.js';
 import { Evaluator } from './evaluators/llm-evaluator.js';
 
 export async function executeScenario(
@@ -9,6 +11,7 @@ export async function executeScenario(
   scenario: Scenario,
   ollama: OllamaClient,
   evaluator: Evaluator | null,
+  observe?: (raw: Raw) => Promise<{ before: Snapshot; diff: Change[] }>,
 ) {
   console.log(`[RUNNER] Running scenario: ${scenario.id}`);
   console.log(`[RUNNER] Scenario prompt: ${scenario.prompt}`);
@@ -20,6 +23,8 @@ export async function executeScenario(
 
   const referenceTime =
     process.env.EXPERIMENT_REFERENCE_TIME || new Date().toISOString();
+  const raw = await ollama.chat(scenario.prompt, tools);
+  const observation = await observe?.(raw);
   const {
     loopCompleted,
     stopReason,
@@ -29,15 +34,12 @@ export async function executeScenario(
     toolCalls,
     metrics,
     history,
-  } = await ollama.chat(scenario.prompt, tools);
-
-  const evaluation = evaluateScenario(
-    scenario.expectedTools,
-    toolCalls,
-    metrics,
-    history,
+  } = raw;
+  const { evaluation, databaseEffects } = scoreRun(
+    scenario,
+    raw,
     referenceTime,
-    scenario.alternativePaths,
+    observation,
   );
 
   console.log(
@@ -94,7 +96,8 @@ export async function executeScenario(
     score >= 0 &&
     score <= 4 &&
     !toolCalls.some((c) => c.writeOutcomeUnknown)
-      ? evaluation.taskCompletion.passed === true &&
+      ? databaseEffects?.passed !== false &&
+        evaluation.taskCompletion.passed === true &&
         finalAnswer !== null &&
         score >= 3
       : null;
@@ -121,6 +124,7 @@ export async function executeScenario(
 
     evaluation: {
       deterministicEvaluation: evaluation,
+      databaseEffects,
       llmEvaluation,
       judgeError,
       activityCompleted,

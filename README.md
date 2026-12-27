@@ -50,11 +50,12 @@ for port in 3001 3002 3003 3004; do
 done
 ```
 
-### Optional first data load
+### Local Prisma clients
 
-**Each seed deletes existing application records before inserting sample
-data.** Verify that all four databases are empty before running it. Skip
-this step on subsequent starts. A failure can leave a partial load.
+For experiments follow the [isolated benchmark setup](apps/mcp-experiments/ISOLATION.md).
+The benchmark has its own databases, credentials and ports. The individual
+Prisma seeds delete records in their configured database. Keep them out of the
+benchmark workflow.
 
 For local Prisma commands, create a private `.env` from the example in each
 `apps/academic-platform/apps/<directory>`. Set `PORT` and `DATABASE_URL`
@@ -80,7 +81,6 @@ Containers use `postgres` as the database hostname. Local commands use
   for api in library napne neabi assistance; do
     npm run "db:generate:$api"
   done
-  bash ../../scripts/seed.sh
 )
 ```
 
@@ -97,8 +97,8 @@ OLLAMA_MODEL=qwen3.5:4b
 DESCRIPTION_TYPE=concise
 ```
 
-Only run `npm --prefix apps/mcp-experiments run dev` when you intend to
-execute the experiments.
+Use `npm --prefix apps/mcp-experiments run dev -- --list-tools` to inspect
+the development server. Scenario runs require the [isolated stack](apps/mcp-experiments/ISOLATION.md).
 
 ### Daily use
 

@@ -30,15 +30,24 @@ function setup(t) {
   const reports = [];
   t.mock.method(fs, 'mkdir', async () => {});
   t.mock.method(fs, 'writeFile', async (_, json) => reports.push(JSON.parse(json)));
-  return { log, connect, close, chat, judge, reports };
+  const rows = [];
+  const reset = t.mock.fn(async () => ({ materiais: [], AidCall: [], Application: [] }));
+  const release = t.mock.fn(async () => {});
+  const open = t.mock.method(require('../dist/src/benchmark/session.js'), 'openSession',
+    async () => ({ reset, snapshot: async () => ({ materiais: [], AidCall: [], Application: [] }), close: release }));
+  t.mock.method(require('../dist/src/benchmark/journal.js'), 'createJournal', async () => ({
+    runId: 'test', append: async (type, data) => rows.push({ type, ...data }), close: async () => {},
+  }));
+  return { log, connect, close, chat, judge, reports, rows, reset, release, open };
 }
 
 test('list-tools only needs MCP and closes without a report', async (t) => {
-  const { log, close, chat, judge, reports } = setup(t);
+  const { log, close, chat, judge, reports, open } = setup(t);
   delete process.env.OLLAMA_HOST;
   delete process.env.OLLAMA_MODEL;
   delete process.env.DESCRIPTION_TYPE;
   await main(['--list-tools']);
+  assert.equal(open.mock.callCount(), 0);
   assert.ok(log.mock.calls.some((c) => c.arguments[0] === 'sample'));
   assert.equal(close.mock.callCount(), 1);
   assert.equal(chat.mock.callCount(), 0);
@@ -89,4 +98,24 @@ test('default run evaluates the entire suite in order', async (t) => {
     reports[0].results.map((r) => r.scenario.scenarioId),
     scenarios.map((s) => s.id),
   );
+});
+
+test('reset-only verifies the databases without inference', async (t) => {
+  const { rows, chat, release } = setup(t);
+  await main(['--reset-only']);
+  assert.deepEqual(rows.map(r => r.type), ['start', 'reset_started', 'reset_verified', 'complete']);
+  assert.equal(chat.mock.callCount(), 0);
+  assert.equal(release.mock.callCount(), 1);
+});
+
+test('second reset failure preserves first result, stops inference and releases connections', async (t) => {
+  const { reset, chat, rows, release, close } = setup(t);
+  reset.mock.mockImplementationOnce(async () => { throw new Error('invalid state'); }, 1);
+  await assert.rejects(main([]), /invalid state/);
+  assert.equal(chat.mock.callCount(), 1);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(close.mock.callCount(), 1);
+  assert.deepEqual(rows.slice(-5).map(r => r.type), ['agent', 'observed', 'result', 'reset_started', 'failure']);
+  assert.equal(rows.at(-1).scenarioId, 'sc-2');
+  assert.ok(rows.at(-3).result.reset.resetMs >= 0);
 });

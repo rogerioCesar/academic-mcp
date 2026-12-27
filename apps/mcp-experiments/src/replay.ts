@@ -1,0 +1,82 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { score } from './benchmark/score.js';
+import type { Scenario } from './types/scenarios.types.js';
+import type { Raw } from './benchmark/effects.js';
+import type { Snapshot } from './benchmark/session.js';
+
+// Only records ending in a newline are committed. Ignore a torn final write.
+export function replay(text: string) {
+  const results = [];
+  let before: Snapshot | undefined;
+  let agent:
+    { scenario: Scenario; raw: Raw; referenceTime: string } | undefined;
+  let runId: string | undefined;
+  let scenarioId: string | undefined;
+  for (const line of text.split('\n').slice(0, -1)) {
+    const row = JSON.parse(line);
+    if (row.version !== 1 || !row.runId || (runId && row.runId !== runId))
+      throw new Error('Unknown or mixed journal');
+    runId = row.runId;
+    if (row.type === 'reset_started') {
+      agent = undefined;
+      before = undefined;
+    }
+    if (row.type === 'reset_verified') {
+      if (
+        createHash('sha256')
+          .update(JSON.stringify(row.before))
+          .digest('hex') !== row.digest
+      )
+        throw new Error('Invalid baseline digest');
+      before = row.before;
+      scenarioId = row.scenarioId;
+      agent = undefined;
+    }
+    if (row.type === 'agent') {
+      if (
+        agent ||
+        !before ||
+        row.scenarioId !== scenarioId ||
+        row.scenario.id !== scenarioId
+      )
+        throw new Error('Agent record without verified reset');
+      agent = row;
+      results.push({
+        scenarioId,
+        ...score(row.scenario, row.raw, row.referenceTime),
+      });
+    }
+    if (row.type === 'observed') {
+      if (!agent || !before || scenarioId !== row.scenarioId)
+        throw new Error('Unmatched observation');
+      results[results.length - 1] = {
+        scenarioId,
+        ...score(agent.scenario, agent.raw, agent.referenceTime, {
+          before,
+          diff: row.diff,
+        }),
+      };
+      before = undefined;
+    }
+  }
+  if (!results.length) throw new Error('No complete agent records');
+  return { runId, results };
+}
+
+async function main() {
+  const path = process.argv[2];
+  if (!path) throw new Error('Specify the path to a JSONL journal');
+  const output = path + '.' + randomUUID() + '.replay.json';
+  await writeFile(
+    output,
+    JSON.stringify(replay(await readFile(path, 'utf8')), null, 2),
+    { flag: 'wx', mode: 0o600 },
+  );
+  console.log(output);
+}
+if (require.main === module)
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

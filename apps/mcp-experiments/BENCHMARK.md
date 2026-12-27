@@ -41,43 +41,13 @@ As linhas remetem a [scenarios.ts](src/scenarios/scenarios.ts). As quantidades s
 
 ## Como reproduzir
 
-Execute a partir da raiz, com os arquivos de ambiente usuais do Compose e do módulo configurados. Use o mesmo terminal ou exporte a variável em cada processo. O Compose injeta a referência em `library-api` e `assistance-api`. Uma alteração da variável exige recriar os serviços com `up`. O arquivo de ambiente da raiz, sozinho, não configura o processo Node iniciado no módulo.
-
-```bash
-export EXPERIMENT_REFERENCE_TIME=2026-12-26T12:00:00Z
-docker compose -p academic-mcp-dev --parallel 1 build
-docker compose -p academic-mcp-dev up -d --no-build
-docker compose -p academic-mcp-dev ps -a
-```
-
-Confira se a porta local 5432 está livre, o PostgreSQL está saudável e as quatro migrações terminaram com código zero. A construção inclui as imagens de migração que carregam os dados novos. As migrações não atualizam os registros existentes.
-
-**Atenção aos dados.** Os seeds removem registros antes de recriá-los. Use apenas em bancos experimentais descartáveis e isolados. Com os serviços acima em execução, para preparar esses bancos, use na raiz do repositório o bloco abaixo. Não há remoção de volumes.
-
-```bash
-for sector in library napne neabi assistance; do
-  app="$sector"
-  if [ "$sector" = assistance ]; then app=student-assistance; fi
-  docker compose -p academic-mcp-dev run --rm --no-deps "${sector}-migrate" \
-    sh -c "npm run db:generate:$sector && npx prisma db seed --config apps/$app/prisma7.config.ts" || break
-done
-```
-
-Verifique o sucesso dos quatro seeds. Use uma cópia limpa do mesmo estado inicial para cada cenário isolado. Para comparar lotes sequenciais, recomece do mesmo estado por tratamento e repetição, preserve a ordem e registre o protocolo. O executor não restaura os bancos. Por exemplo, SC08 cria um evento que pode aparecer em SC14, SC22 cria um empréstimo e SC28 altera a contagem de digitais em SC30. Repetir SC10 após sucesso causa conflito.
-
-```bash
-npm --prefix apps/mcp-experiments run dev -- --list-tools
-npm --prefix apps/mcp-experiments run dev -- --scenario sc-1 --no-judge
-npm --prefix apps/mcp-experiments run dev -- --scenario sc-22
-```
-
-A última execução pode gravar um empréstimo. Sem argumentos, o executor percorre a sequência inteira.
+Use o [protocolo de isolamento e persistência](ISOLATION.md). Cada cenário começa com uma restauração verificada nos quatro bancos exclusivos do benchmark. Guarde o diário de cada repetição e tratamento. O modo `--list-tools` dispensa a restauração.
 
 ## Relógio e interpretação
 
 - A biblioteca compara a data de devolução com o relógio de negócio e registra empréstimos e devoluções nesse instante. Datas simples equivalem a meia-noite UTC. A assistência exige OPEN, início e fim inclusivos e ausência de inscrição anterior, exceto CANCELLED. A inscrição recebe a data de negócio. O edital 1/2027 vai de 2026-12-10T08:00:00Z a 2027-02-10T23:59:59Z. A rejeição do estudante no edital 01/2026 impede nova inscrição naquele edital.
-- Os filtros OPEN e PLANNED consultam status persistidos. Os dados iniciais são coerentes na referência escolhida. O relógio não recalcula status. NEABI e NAPNE não consultam a hora atual nessas operações. Datas de auditoria, geração dos arquivos e latência continuam reais. Os UUIDs dos registros iniciais são estáveis. Novos registros recebem IDs em execução.
-- Sem a variável, vale o relógio real. O executor avisa quando a configuração difere da referência. O relatório separa a referência do protocolo (`benchmarkReference`), a variável local (`runnerReferenceTime`, nula se ausente) e o instante usado pelo avaliador de cada cenário (`referenceTime`). O executor não inspeciona o ambiente remoto das APIs.
+- Os filtros OPEN e PLANNED consultam status persistidos. Os dados iniciais são coerentes na referência escolhida. O relógio não recalcula status. NEABI e NAPNE não consultam a hora atual nessas operações. Os dados iniciais têm datas de auditoria fixas. A auditoria de novas operações, a geração dos arquivos e a latência usam tempo real. Os UUIDs dos registros iniciais são estáveis. Novos registros recebem IDs em execução.
+- O executor exige a referência exata e confere o relógio nas quatro APIs antes de cada restauração. O diário registra o estado inicial, os tempos e o resultado da comparação com os dados persistidos.
 - O agente recebe apenas o pedido em linguagem natural e as ferramentas do tratamento. Os gabaritos ficam no executor. O juiz recebe apenas o pedido, a referência temporal, a resposta final e os campos de texto livre produzidos pelo agente. O avaliador determinístico separa seleção, argumentos, coordenação, resultados das consultas e execução técnica. Um resultado vazio com filtro incorreto não valida SC01. Uma busca sem estoque não autoriza empréstimo. Um retorno ausente ou ilegível não prova indisponibilidade. SC02, SC10 e SC22 exigem que o agente observe o resultado antes de agir.
 - `semanticFields` indica texto livre. O teste estrutural verifica presença e o juiz avalia o sentido. Sem juiz não há veredito semântico. Uma chamada executada com sucesso, sozinha, não comprova conclusão da tarefa.
 
@@ -130,7 +100,7 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 | `queryResults` | Cada consulta obrigatória ou opcional usada. Exige retorno compatível com os filtros. Apenas uma regra com `expectedEmpty` aceita uma lista vazia. |
 | `taskCompletion` | Cada requisito obrigatório do caminho, incluindo a abstenção correta diante de uma condição inativa. Exige pelo menos uma execução confirmada por requisito ativo. |
 
-`coordination` resume ordem, dados e condições por compatibilidade. Uma tentativa recuperada preserva a falha técnica anterior. A consulta posterior pode satisfazer a tarefa. Uma escrita precisa devolver um registro com UUID e dados correspondentes aos argumentos. Dois empréstimos bem-sucedidos para um único pedido impedem a confirmação. O retorno MCP é evidência observável, sem leitura independente da persistência no PostgreSQL.
+`coordination` resume ordem, dados e condições por compatibilidade. Uma tentativa recuperada preserva a falha técnica anterior. A consulta posterior pode satisfazer a tarefa. Uma escrita precisa devolver um registro com UUID e dados correspondentes aos argumentos. Dois empréstimos bem-sucedidos para um único pedido impedem a confirmação. O avaliador estrutural considera a resposta MCP. A dimensão separada `databaseEffects` compara a persistência no PostgreSQL e também é necessária para a conclusão efetiva nas execuções isoladas.
 
 ### Declarar exceções no gabarito
 
@@ -151,4 +121,4 @@ const rules: ExpectedTools[] = [
 - `alternativePaths` em um cenário contém listas completas de requisitos. `pathIndex` zero indica o caminho principal. O avaliador minimiza FN + FP + condições não resolvidas, depois o número de erros de argumentos e finalmente a ordem de declaração. Nunca combina partes de caminhos distintos.
 - `after` exige ordem. `idFrom` exige ordem e proveniência. As três regras `when` já incluem a origem do UUID. O maior estoque positivo é obrigatório em SC22. O período de SC10 inclui os dois limites.
 - `semanticFields` permite redação própria. O avaliador exige presença e tamanho mínimo. O juiz avalia apenas linguagem. O formato anterior do juiz foi substituído por `llmEvaluation.language` e `llmEvaluation.passed` representa somente o critério linguístico.
-- `evaluation.activityCompleted` combina confirmação operacional, resposta final e nota linguística de pelo menos 3 em 4. Sem nota ou com escrita incerta, fica nulo. Com `--no-judge`, consulte `deterministicEvaluation.taskCompletion` para a conclusão operacional. O fim normal do loop continua em `execution.loopCompleted`.
+- `evaluation.activityCompleted` combina confirmação operacional, resposta final e nota linguística de pelo menos 3 em 4. Sem nota ou com escrita incerta, fica nulo. Com `--no-judge`, consulte `deterministicEvaluation.taskCompletion` e `databaseEffects` em conjunto para verificar a conclusão operacional. O fim normal do loop continua em `execution.loopCompleted`.

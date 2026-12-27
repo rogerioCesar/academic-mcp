@@ -6,18 +6,24 @@ import type { executeScenario } from '../runner.js';
 export async function createReport(
   reportName: string,
   results: Awaited<ReturnType<typeof executeScenario>>[],
-  options: { model: string; descriptionType: string; judgeEnabled: boolean },
+  options: {
+    model: string;
+    descriptionType: string;
+    judgeEnabled: boolean;
+    runId?: string;
+  },
 ) {
   console.log('\n[REPORT] Writing report');
   const now = new Date();
   await mkdir('results', { recursive: true });
-  const filename = `results/${reportName}-${now.toISOString()}.json`;
+  const filename = `results/${reportName.replace(/[^A-Za-z0-9._-]/g, '_')}-${options.runId ?? now.toISOString()}.json`;
 
   await writeFile(
     filename,
     JSON.stringify(
       {
         reportName,
+        runId: options.runId,
         benchmarkReference,
         runnerReferenceTime: process.env.EXPERIMENT_REFERENCE_TIME || null,
         descriptionType: options.descriptionType,
@@ -33,6 +39,7 @@ export async function createReport(
       null,
       2,
     ),
+    { flag: 'wx', mode: 0o600 },
   );
 
   console.log(`[REPORT] Report saved in ${filename}`);

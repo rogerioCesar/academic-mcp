@@ -1,5 +1,7 @@
 # MCP experiments
 
+Follow the [isolated setup and offline replay guide](ISOLATION.md) before running scenarios.
+Each scenario replaces all domain records in four dedicated experimental databases.
 Run these commands from the **repository root**. Install dependencies once
 with `npm --prefix apps/mcp-experiments ci`. See the [local setup](../../README.md#local-experiment-client)
 for the MCP and Ollama settings. The standalone `--` passes options through npm.
@@ -7,10 +9,10 @@ for the MCP and Ollama settings. The standalone `--` passes options through npm.
 | Command | Behavior |
 | --- | --- |
 | `npm --prefix apps/mcp-experiments run dev -- --list-tools` | Print MCP tool names and exit. Only `MCP_SERVER_URL` is required. No inference or report. |
-| `npm --prefix apps/mcp-experiments run dev -- --scenario sc-7` | Run just sc-7 with both evaluators. |
-| `npm --prefix apps/mcp-experiments run dev -- --scenario sc-7 --no-judge` | Run sc-7 with deterministic checks only. |
-| `npm --prefix apps/mcp-experiments run dev -- --no-judge` | Run the full suite without the semantic judge. |
-| `npm --prefix apps/mcp-experiments run dev` | Run the full suite in the original order with both evaluators. |
+| `npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7` | Run just sc-7 with both evaluators. |
+| `npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7 --no-judge` | Run sc-7 with deterministic checks only. |
+| `npm --prefix apps/mcp-experiments run benchmark -- --no-judge` | Run the full suite without the semantic judge. |
+| `npm --prefix apps/mcp-experiments run benchmark` | Run the full suite in the original order with both evaluators. |
 
 Use one exact [scenario ID](src/scenarios/scenarios.ts). Missing, unknown or
 repeated IDs and combining `--scenario` with `--list-tools` cause an error.
@@ -43,7 +45,7 @@ For a diagnostic run with bounded recovery, use the following command from the r
 
 ```bash
 AGENT_ERROR_POLICY=recover AGENT_MAX_ROUNDS=5 AGENT_MAX_CALLS=8 AGENT_TIMEOUT_MS=120000 \
-  npm --prefix apps/mcp-experiments run dev -- --scenario sc-7 --no-judge
+  npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7 --no-judge
 ```
 
 A tool failure interrupts the remaining batch. Recovery gives the model the error and the skipped requests in its next turn. The client never resends a batch automatically. Only an explicit MCP `readOnlyHint: true` permits recovery after an attempted tool fails. A failed operation with possible side effects ends the scenario with `writeOutcomeUnknown: true`. Cancellation cannot establish whether the server committed a change. Check the database before manually repeating the operation.
