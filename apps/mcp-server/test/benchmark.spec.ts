@@ -1,0 +1,189 @@
+import 'reflect-metadata';
+import { expect, it } from 'vitest';
+import type { ZodType } from 'zod';
+import { scenarios } from '../../mcp-experiments/src/scenarios/scenarios.js';
+import { benchmarkReference } from '../../mcp-experiments/src/scenarios/reference.js';
+import { buildLibraryFixtures } from '../../academic-platform/apps/library/prisma/fixtures.js';
+import { buildStudentAssistanceFixtures } from '../../academic-platform/apps/student-assistance/prisma/fixtures.js';
+import { buildNapneFixtures } from '../../academic-platform/apps/napne/prisma/fixtures.js';
+import { buildNeabiFixtures } from '../../academic-platform/apps/neabi/prisma/fixtures.js';
+import { LoansTools } from '../src/modules/library/tools/loans.tools.js';
+import { MaterialsTools } from '../src/modules/library/tools/materials.tools.js';
+import { SolicitationsTools } from '../src/modules/library/tools/solicitations.tools.js';
+import { RequestsTools } from '../src/modules/napne/tools/requests.tools.js';
+import { TechnologiesTools } from '../src/modules/napne/tools/technologies.tools.js';
+import { EventsTools } from '../src/modules/neabi/tools/events.tools.js';
+import { ProjectsTools } from '../src/modules/neabi/tools/projects.tools.js';
+import { AidCallsTools } from '../src/modules/student-assistance/tools/aid-calls.tools.js';
+import { ApplicationsTools } from '../src/modules/student-assistance/tools/applications.tools.js';
+const controllers = [
+  LoansTools,
+  MaterialsTools,
+  SolicitationsTools,
+  RequestsTools,
+  TechnologiesTools,
+  EventsTools,
+  ProjectsTools,
+  AidCallsTools,
+  ApplicationsTools,
+];
+
+const schemas = new Map<string, ZodType>();
+for (const { prototype } of controllers) {
+  for (const key of Object.getOwnPropertyNames(prototype)) {
+    const method = Object.getOwnPropertyDescriptor(prototype, key)?.value;
+    if (typeof method !== 'function') continue;
+    const metadata = Reflect.getOwnMetadata('nestjs:mcp:primitive', method);
+    if (metadata)
+      schemas.set(metadata.options.name, metadata.options.inputSchema);
+  }
+}
+
+const { materials, loans, solicitations } = buildLibraryFixtures();
+const { applications, aidCalls } = buildStudentAssistanceFixtures();
+const { technologies, requests } = buildNapneFixtures();
+const { events, projects } = buildNeabiFixtures();
+type Row = Record<string, unknown>;
+const tables: Record<string, Row[]> = {
+  library_list_materials: materials,
+  library_list_loans: loans,
+  library_list_solicitations: solicitations,
+  assistance_list_aid_calls: aidCalls,
+  assistance_list_student_applications: applications,
+  napne_list_requests: requests,
+  napne_list_technologies: technologies,
+  neabi_list_events: events,
+  neabi_list_projects: projects,
+};
+
+// The REST services use insensitive substring matching only for these text fields.
+function query(table: Row[], args: Row) {
+  return table.filter((row) =>
+    Object.entries(args).every(([key, value]) =>
+      ['title', 'location'].includes(key)
+        ? String(row[key]).toLowerCase().includes(String(value).toLowerCase())
+        : row[key] === value,
+    ),
+  );
+}
+
+// Cardinalities in prompt order for a fresh database, independent of the oracle.
+const counts = [
+  [0],
+  [1],
+  [],
+  [],
+  [1],
+  [1],
+  [1],
+  [],
+  [5],
+  [1],
+  [3, 1],
+  [2, 4],
+  [5, 3],
+  [2],
+  [1, 1],
+  [1],
+  [3, 5],
+  [3],
+  [2, 4],
+  [1, 1],
+  [3, 1, 2],
+  [2, 3, 2],
+  [1, 4, 3],
+  [4],
+  [1, 1, 5, 3, 4],
+  [3, 1, 4],
+  [4, 3, 5, 1],
+  [],
+  [1, 1, 4, 2],
+  [4, 3, 2, 5],
+];
+
+it('preserves the balanced design, identifiers and conditional cases', () => {
+  expect(scenarios.map((s) => s.id)).toEqual(
+    counts.map((_, i) => 'sc-' + (i + 1)),
+  );
+  expect(scenarios.map((s) => s.complexity)).toEqual(
+    counts.map((_, i) => ['low', 'medium', 'high'][Math.floor(i / 10)]),
+  );
+  expect(
+    scenarios
+      .filter((s) => s.expectedTools.some((t) => t.when))
+      .map((s) => s.id),
+  ).toEqual(['sc-2', 'sc-10', 'sc-22']);
+});
+
+for (const [index, scenario] of scenarios.entries()) {
+  it(
+    scenario.id + ' matches registered MCP schemas, sectors and initial data',
+    () => {
+      const sectors = scenario.expectedTools
+        .map((t) => t.name.split('_')[0])
+        .map((s) => (s === 'assistance' ? 'student_assistance' : s));
+      expect([...new Set(sectors)].sort()).toEqual(
+        [...scenario.sectors].sort(),
+      );
+      for (const name of schemas.keys())
+        expect(scenario.prompt).not.toContain(name);
+      expect(scenario.prompt).not.toMatch(/[a-f0-9]{8}-[a-f0-9]{4}-/i);
+      const sizes: number[] = [];
+      let rows: Row[] = [];
+      for (const tool of scenario.expectedTools) {
+        const args: Row = { ...tool.arguments };
+        if (tables[tool.name]) {
+          rows = query(tables[tool.name], args);
+          sizes.push(rows.length);
+          expect(Boolean(tool.expectedEmpty)).toBe(rows.length === 0);
+        }
+        if (tool.when === 'open-aid-call') {
+          const [call] = rows;
+          expect(call.status).toBe('OPEN');
+          expect(
+            new Date(benchmarkReference) >= (call.openAt as Date) &&
+              new Date(benchmarkReference) <= (call.closesAt as Date),
+          ).toBe(true);
+          expect(
+            applications.some(
+              (a) =>
+                a.studentId === args.studentId &&
+                a.callId === call.id &&
+                a.status !== 'CANCELLED',
+            ),
+          ).toBe(false);
+          args.callId = call.id;
+        } else if (tool.when) {
+          const [best, second] = rows.toSorted(
+            (a, b) => Number(b.availableQuantity) - Number(a.availableQuantity),
+          );
+          expect(Number(best.availableQuantity)).toBeGreaterThan(
+            Number(second?.availableQuantity ?? 0),
+          );
+          expect(
+            loans.some(
+              (l) =>
+                l.materialId === best.id &&
+                l.userId === args.userId &&
+                ['ACTIVE', 'OVERDUE'].includes(String(l.status)),
+            ),
+          ).toBe(false);
+          expect(Date.parse(String(args.dueDate))).toBeGreaterThan(
+            Date.parse(benchmarkReference),
+          );
+          args.materialId = best.id;
+        }
+        if (tool.name === 'napne_create_request')
+          expect(requests.some((r) => r.category === args.category)).toBe(true);
+        for (const field of ['studentId', 'userId', 'requesterId'])
+          if (field in args) {
+            expect(typeof args[field]).toBe('string');
+            expect(scenario.prompt).toContain(args[field]);
+          }
+        expect(schemas.has(tool.name)).toBe(true);
+        schemas.get(tool.name)!.parse(args);
+      }
+      expect(sizes).toEqual(counts[index]);
+    },
+  );
+}
