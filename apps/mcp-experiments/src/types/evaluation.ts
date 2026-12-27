@@ -1,27 +1,15 @@
-import { Message } from 'ollama';
-import { Scenario } from './scenarios.types.js';
-import { ToolExecutionMetrics } from './metrics.types.js';
-
 export type EvaluationInput = {
-  scenario: Omit<Scenario, 'id' | 'complexity' | 'sectors'>;
-  history: Message[];
-  toolExecutions: Omit<ToolExecutionMetrics, 'durationMs'>[];
-};
-
-export type DimensionEvaluation = {
-  score: number;
-  reasoning: string;
-  evidence: string[];
+  prompt: string;
+  referenceTime: string;
+  finalAnswer: string | null;
+  draftedText: { field: string; text: string }[];
 };
 
 export type EvaluationResult = {
-  toolSelection: DimensionEvaluation;
-  argumentAccuracy: DimensionEvaluation;
-  executionOrder: DimensionEvaluation;
-  toolOutputUtilization: DimensionEvaluation;
-  taskCompletion: DimensionEvaluation;
-
-  overallAssessment: string;
-
-  passed: boolean;
+  language: {
+    score: number | null;
+    reasoning: string;
+    evidence: string[];
+  };
+  passed: boolean | null;
 };

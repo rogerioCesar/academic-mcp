@@ -1,3 +1,5 @@
+import { aggregateSelection } from '../evaluators/selection.js';
+import { benchmarkReference } from '../scenarios/reference.js';
 import { mkdir, writeFile } from 'fs/promises';
 import type { executeScenario } from '../runner.js';
 
@@ -16,9 +18,16 @@ export async function createReport(
     JSON.stringify(
       {
         reportName,
+        benchmarkReference,
+        runnerReferenceTime: process.env.EXPERIMENT_REFERENCE_TIME || null,
         descriptionType: options.descriptionType,
         model: options.model,
         ...(!options.judgeEnabled && { judgeEnabled: false }),
+        selectionSummary: aggregateSelection(
+          results.map(
+            (r) => r.evaluation.deterministicEvaluation.toolSelection,
+          ),
+        ),
         results,
       },
       null,

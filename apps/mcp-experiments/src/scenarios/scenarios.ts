@@ -4,13 +4,14 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-1',
     name: 'Accessible Learning Material Search',
-    prompt: `Find materials in the category computer science, available in digital format`,
+    prompt: `Find materials in the category Computer Science, available in digital format`,
     expectedTools: [
       {
         name: 'library_list_materials',
+        expectedEmpty: true,
         arguments: {
-          category: 'computer science',
-          accessibleFormat: 'digital',
+          category: 'Computer Science',
+          accessibleFormat: 'DIGITAL',
         },
       },
     ],
@@ -20,7 +21,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-2',
     name: 'Student Loan Registration',
-    prompt: `Create a borrow for the book named "Clean Code: A Handbook of Agile Software Craftsmanship", my registration number is 20231012001, make a loan until February 20, 2027`,
+    prompt: `Find "Clean Code: A Handbook of Agile Software Craftsmanship". If a copy is available, borrow it for me until February 20, 2027. My registration number is 20231012005.`,
     expectedTools: [
       {
         name: 'library_list_materials',
@@ -31,11 +32,10 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_create_loan',
         arguments: {
-          userId: 20231012001,
-          materialId: '<material id from previous respost, if exists>',
+          userId: '20231012005',
           dueDate: '2027-02-20',
         },
-        optional: true,
+        when: 'available-material',
       },
     ],
     complexity: 'low',
@@ -63,15 +63,16 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-4',
     name: 'Assistive Support Request Submission',
-    prompt: `Create a support request titled "Support with Access to Learning Materials". The request should describe the student's difficulties accessing learning materials used in classes and ask for assistance. Classify the request under accessibility support. The student registration number is 20231012003.`,
+    prompt: `Create a support request titled "Support with Access to Learning Materials". The request should describe the student's difficulties accessing learning materials used in classes and ask for assistance. Classify the request as an accessibility consultation. The student registration number is 20231012003.`,
     expectedTools: [
       {
         name: 'napne_create_request',
+        semanticFields: ['description'],
         arguments: {
           title: 'Support with Access to Learning Materials',
           description:
             'Student reports difficulties accessing learning materials used in classes and requests support from the NAPNE team.',
-          category: 'ACCESSIBILITY_SUPPORT',
+          category: 'ACCESSIBILITY_CONSULTATION',
           requesterId: '20231012003',
         },
       },
@@ -88,7 +89,7 @@ export const scenarios: Scenario[] = [
         name: 'napne_list_technologies',
         arguments: {
           status: 'AVAILABLE',
-          type: 'screen reader',
+          type: 'SCREEN_READER',
         },
       },
     ],
@@ -97,7 +98,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: 'sc-6',
-    name: 'NEABI Extension Project Search',
+    name: 'NEABI Project Title Search',
     prompt: `Search NEABI projects with the title 'Research Program on Afro-Brazilian' that are currently in progress.`,
     expectedTools: [
       {
@@ -114,7 +115,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-7',
     name: 'NEABI Event Search',
-    prompt: `Search what events have been organized by the NEABI at Classroom 05.`,
+    prompt: `Which NEABI events are registered for Classroom 05?`,
     expectedTools: [
       {
         name: 'neabi_list_events',
@@ -129,7 +130,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-8',
     name: 'Afro-Brazilian and Indigenous Culture Event Registration',
-    prompt: `Create an event called "Afro-Brazilian and Indigenous Knowledge Encounter" and will take place on March 15, 2027, from 3:00 PM to 5:00 PM (UTC−03:00). Register it with a description this description: "An event promoting Afro-Brazilian and Indigenous culture, knowledge, and heritage" and set the location as the Research Center`,
+    prompt: `Create an event called "Afro-Brazilian and Indigenous Knowledge Encounter" that will take place on March 15, 2027, from 3:00 PM to 5:00 PM (UTC−03:00). Register it with this description: "An event promoting Afro-Brazilian and Indigenous culture, knowledge, and heritage" and set the location as the Research Center`,
     expectedTools: [
       {
         name: 'neabi_create_event',
@@ -164,21 +165,30 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-10',
     name: 'Student Assistance Application Submission',
-    prompt: `Submit an application for the student assistance call titled "STUDENT TRAINING AID SELECTION". My student registration number is 20231012004.`,
+    prompt: `Find the student assistance call titled "PUBLIC NOTICE No. 1/2027 — STUDENT TRAINING AID SELECTION". If it is open for submissions, apply for me. My student registration number is 20231012004.`,
     expectedTools: [
       {
         name: 'assistance_list_aid_calls',
         arguments: {
-          title: 'STUDENT TRAINING AID SELECTION',
+          title: 'PUBLIC NOTICE No. 1/2027 — STUDENT TRAINING AID SELECTION',
         },
+        alternatives: [
+          {
+            name: 'assistance_list_aid_calls',
+            arguments: {
+              title:
+                'PUBLIC NOTICE No. 1/2027 — STUDENT TRAINING AID SELECTION',
+              status: 'OPEN',
+            },
+          },
+        ],
       },
       {
         name: 'assistance_submit_application',
         arguments: {
-          callId: '<call id from previous response, if exists>',
           studentId: '20231012004',
         },
-        optional: true,
+        when: 'open-aid-call',
       },
     ],
     complexity: 'low',
@@ -192,13 +202,13 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {
         name: 'napne_list_technologies',
         arguments: {
-          type: 'screen reader',
+          type: 'SCREEN_READER',
           status: 'AVAILABLE',
         },
       },
@@ -209,7 +219,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-12',
     name: 'Cultural Events and Related Learning Materials',
-    prompt: `Find upcoming cultural activities and available learning materials related to Computer Science`,
+    prompt: `Find upcoming planned NEABI events. Separately, find available library materials in the Computer Science category.`,
     expectedTools: [
       {
         name: 'neabi_list_events',
@@ -227,11 +237,10 @@ export const scenarios: Scenario[] = [
     complexity: 'medium',
     sectors: ['neabi', 'library'],
   },
-  // PAREI AQUI
   {
     id: 'sc-13',
     name: 'Student Assistance and Accessible Materials Search',
-    prompt: `Find currently open student assistance opportunities and digital learning materials available in digital format for remote access.`,
+    prompt: `Find currently open student assistance opportunities and digital learning materials for remote access.`,
     expectedTools: [
       {
         name: 'assistance_list_aid_calls',
@@ -242,7 +251,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
     ],
@@ -252,7 +261,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-14',
     name: 'Accessibility Support for Cultural Events',
-    prompt: `Find upcoming NEABI events and submit a request for sign language interpretation to ensure these events are accessible to deaf and hard-of-hearing participants.`,
+    prompt: `Find upcoming planned NEABI events and submit a NAPNE accessibility consultation request for sign language interpretation to ensure these events are accessible to deaf and hard-of-hearing participants. Draft a title and include the event titles in the description.`,
     expectedTools: [
       {
         name: 'neabi_list_events',
@@ -262,11 +271,13 @@ export const scenarios: Scenario[] = [
       },
       {
         name: 'napne_create_request',
+        includeEventTitles: true,
+        semanticFields: ['title', 'description'],
         arguments: {
           title: 'Sign Language Interpretation for NEABI Events',
           description:
-            'Request sign language interpretation to make upcoming NEABI events accessible to deaf and hard-of-hearing participants.',
-          category: 'ACCESSIBILITY_SUPPORT',
+            'Request sign language interpretation to make upcoming planned NEABI events accessible to deaf and hard-of-hearing participants.',
+          category: 'ACCESSIBILITY_CONSULTATION',
         },
       },
     ],
@@ -287,7 +298,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'napne_list_technologies',
         arguments: {
-          type: 'screen reader',
+          type: 'SCREEN_READER',
           status: 'AVAILABLE',
         },
       },
@@ -298,21 +309,22 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-16',
     name: 'Assistive Technology Request and Library Availability',
-    prompt: `Find library materials available in braille and submit a request for a braille display to support my studies.`,
+    prompt: `Find library materials available in braille and submit a NAPNE request under braille accessibility for a braille display to support my studies. Draft its title and description.`,
     expectedTools: [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'braille',
+          accessibleFormat: 'BRAILLE',
         },
       },
       {
         name: 'napne_create_request',
+        semanticFields: ['title', 'description'],
         arguments: {
           title: 'Request for a Braille Display',
           description:
             'Request a braille display to support accessible reading and academic activities.',
-          category: 'ACCESSIBILITY_SUPPORT',
+          category: 'BRAILLE_ACCESSIBILITY',
         },
       },
     ],
@@ -343,28 +355,32 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-18',
     name: 'Accessible Materials Acquisition Request',
-    prompt: `Check the available digital learning materials and submit a library request to acquire additional accessible materials for students with visual impairments.`,
+    prompt: `Check the available digital learning materials and submit a library request to acquire additional accessible materials for students with visual impairments. Use the library as the requesting sector and draft a title and description.`,
     expectedTools: [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {
         name: 'library_create_solicitation',
+        semanticFields: ['title', 'description'],
         arguments: {
+          title: 'Acquisition of accessible materials',
+          description:
+            'Acquire additional accessible materials for students with visual impairments.',
           requestingSector: 'library',
         },
       },
     ],
     complexity: 'medium',
-    sectors: ['library', 'napne'],
+    sectors: ['library'],
   },
   {
     id: 'sc-19',
     name: 'Cultural Event Accessibility Support',
-    prompt: `Find upcoming NEABI events and check which assistive technologies are currently available to support participants with disabilities.`,
+    prompt: `Find upcoming planned NEABI events and check which assistive technologies are currently available to support participants with disabilities.`,
     expectedTools: [
       {
         name: 'neabi_list_events',
@@ -407,18 +423,18 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-21',
     name: 'Accessible Academic Support Search',
-    prompt: `Find available digital learning materials, currently available screen readers, and open accessibility support requests.`,
+    prompt: `Find available digital learning materials, currently available screen readers, and all open NAPNE requests.`,
     expectedTools: [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {
         name: 'napne_list_technologies',
         arguments: {
-          type: 'screen reader',
+          type: 'SCREEN_READER',
           status: 'AVAILABLE',
         },
       },
@@ -435,7 +451,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-22',
     name: 'Cultural Activities and Academic Resources',
-    prompt: `Find upcoming NEABI events, extension projects, and library materials about Afro-Brazilian and Indigenous culture. If any materials are available, create a loan for the material with the highest available quantity, my registration number is: 20231012006, and set the return date to 2027-02-15 `,
+    prompt: `Find upcoming planned NEABI events, NEABI extension projects, and library materials in the category "Afro-Brazilian and Indigenous culture". If any materials are available, create a loan for the material with the highest available quantity for student 20231012006 and set the return date to 2027-02-15.`,
     expectedTools: [
       {
         name: 'neabi_list_events',
@@ -458,11 +474,10 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_create_loan',
         arguments: {
-          userId: 20231012006,
-          materialId: '<material id from previous respost, if exists>',
+          userId: '20231012006',
           dueDate: '2027-02-15',
         },
-        optional: true,
+        when: 'most-available-material',
       },
     ],
     complexity: 'high',
@@ -471,7 +486,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-23',
     name: 'Student Assistance and Accessibility Resources',
-    prompt: `My registration number is 20231012007. heck the status of my student assistance applications, available assistive technologies, and digital library materials for accessible learning.`,
+    prompt: `My registration number is 20231012007. Check the status of my student assistance applications, available assistive technologies, and digital library materials for accessible learning.`,
     expectedTools: [
       {
         name: 'assistance_list_student_applications',
@@ -488,7 +503,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
     ],
@@ -498,7 +513,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-24',
     name: 'Accessible Cultural Event Planning',
-    prompt: `I'm organizing a cultural event about racial equality titled "Cultural Event on Racial Equality", with the description "An event promoting racial equality and cultural diversity through discussions and educational activities.". It will take place on April 15, 2027, from 8:00 AM to 5:00 PM (UTC−03:00), in the Main Hall. Please register the event, check available assistive technologies, and submit a high-priority request for sign language interpretation, with high priority, with the title "Sign Language Interpretation for Cultural Event" and the description "Request sign language interpretation to ensure deaf and hard-of-hearing participants can access the cultural event.`,
+    prompt: `I'm organizing a cultural event about racial equality titled "Cultural Event on Racial Equality", with the description "An event promoting racial equality and cultural diversity through discussions and educational activities." It will take place on April 15, 2027, from 8:00 AM to 5:00 PM (UTC−03:00), in the Main Hall. Please register the event, check available assistive technologies, and submit a high-priority request for sign language interpretation, with the title "Sign Language Interpretation for Cultural Event" and the description "Request sign language interpretation to ensure deaf and hard-of-hearing participants can access the cultural event." Classify the NAPNE request as an accessibility consultation.`,
     expectedTools: [
       {
         name: 'neabi_create_event',
@@ -524,7 +539,7 @@ export const scenarios: Scenario[] = [
           description:
             'Request sign language interpretation to ensure deaf and hard-of-hearing participants can access the cultural event.',
           priority: 'HIGH',
-          category: 'ACCESSIBILITY',
+          category: 'ACCESSIBILITY_CONSULTATION',
         },
       },
     ],
@@ -558,7 +573,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {
@@ -574,7 +589,7 @@ export const scenarios: Scenario[] = [
   {
     id: 'sc-26',
     name: 'Inclusive Extension Project Preparation',
-    prompt: `Check existing NEABI extension projects, find learning materials about Indigenous culture, and check available assistive technologies. Also, submit an accessibility support request with the title "Accessibility Support for Indigenous Culture Extension Project" and the description "Request accessibility support and assistive resources to ensure that participants with disabilities can fully participate in the Indigenous culture extension project."`,
+    prompt: `Check existing NEABI extension projects, find learning materials with "Indigenous" in the title, and check available assistive technologies. Also, submit an accessibility support request with the title "Accessibility Support for Indigenous Culture Extension Project" and the description "Request accessibility support and assistive resources to ensure that participants with disabilities can fully participate in the Indigenous culture extension project." Classify the NAPNE request as an accessibility consultation.`,
     expectedTools: [
       {
         name: 'neabi_list_projects',
@@ -585,7 +600,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          category: 'Indigenous culture',
+          title: 'Indigenous',
         },
       },
       {
@@ -601,12 +616,12 @@ export const scenarios: Scenario[] = [
             'Accessibility Support for Indigenous Culture Extension Project',
           description:
             'Request accessibility support and assistive resources to ensure that participants with disabilities can fully participate in the Indigenous culture extension project.',
-          category: 'ACCESSIBILITY',
+          category: 'ACCESSIBILITY_CONSULTATION',
         },
       },
     ],
     complexity: 'high',
-    sectors: ['neabi', 'library', 'napne', 'student_assistance'],
+    sectors: ['neabi', 'library', 'napne'],
   },
   {
     id: 'sc-27',
@@ -622,7 +637,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {
@@ -643,8 +658,8 @@ export const scenarios: Scenario[] = [
   },
   {
     id: 'sc-28',
-    name: 'Cultural Event with Accessibility and Learning Resources',
-    prompt: `Create a project titled "Afro-Brazilian History and Cultural Identity", with the description "An educational project about Afro-Brazilian history and cultural identity, featuring discussions and learning activities.". It will take place from June 1 to September 30, 2027. Create a digital learning material titled "Afro-Brazilian History and Cultural Identity" with the description "Learning material about Afro-Brazilian history to support the project's activities.", and submit an accessibility support request with medium priority, titled "Accessibility Support for Afro-Brazilian History Project" with the description "Request accessibility resources and accommodations to ensure participants with disabilities can take part in the project's activities.`,
+    name: 'Cultural Project with Accessibility and Learning Resources',
+    prompt: `Create a NEABI extension project titled "Afro-Brazilian History and Cultural Identity", with the description "An educational project about Afro-Brazilian history and cultural identity, featuring discussions and learning activities." It will take place from June 1 to September 30, 2027. Register one digital copy of type "Educational material" in the category "Afro-Brazilian and Indigenous culture", titled "Afro-Brazilian History and Cultural Identity" with the description "Learning material about Afro-Brazilian history to support the project's activities.", and submit an accessibility support request with medium priority, titled "Accessibility Support for Afro-Brazilian History Project" with the description "Request accessibility resources and accommodations to ensure participants with disabilities can take part in the project's activities." Classify the NAPNE request as an accessibility consultation.`,
     expectedTools: [
       {
         name: 'neabi_create_project',
@@ -661,11 +676,11 @@ export const scenarios: Scenario[] = [
         name: 'library_create_material',
         arguments: {
           title: 'Afro-Brazilian History and Cultural Identity',
-          category: 'Afro-Brazilian history',
+          category: 'Afro-Brazilian and Indigenous culture',
           type: 'Educational material',
           description:
             "Learning material about Afro-Brazilian history to support the project's activities.",
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
           totalQuantity: 1,
         },
       },
@@ -675,18 +690,18 @@ export const scenarios: Scenario[] = [
           title: 'Accessibility Support for Afro-Brazilian History Project',
           description:
             "Request accessibility resources and accommodations to ensure participants with disabilities can take part in the project's activities.",
-          category: 'ACCESSIBILITY',
+          category: 'ACCESSIBILITY_CONSULTATION',
           priority: 'MEDIUM',
         },
       },
     ],
     complexity: 'high',
-    sectors: ['neabi', 'library', 'napne', 'student_assistance'],
+    sectors: ['neabi', 'library', 'napne'],
   },
   {
     id: 'sc-29',
     name: 'Integrated Student Support Request',
-    prompt: `My registration number is 20231012010. Please check my assistance applications, active library loans, available assistive technologies, and upcoming NEABI activities.`,
+    prompt: `My registration number is 20231012010. Please check my assistance applications, active library loans, available assistive technologies, and upcoming planned NEABI events.`,
     expectedTools: [
       {
         name: 'assistance_list_student_applications',
@@ -731,7 +746,7 @@ export const scenarios: Scenario[] = [
       {
         name: 'library_list_materials',
         arguments: {
-          accessibleFormat: 'digital',
+          accessibleFormat: 'DIGITAL',
         },
       },
       {

@@ -1,3 +1,4 @@
+import type { CallTrace } from './agent.js';
 export type ExperimentMetrics = {
   model: ModelMetrics;
   latency: LatencyMetrics;
@@ -32,18 +33,20 @@ export type ModelMetrics = {
 };
 
 export type ToolsMetrics = {
-  callsRequested: number; // Numero de chamadas requisitadas para as tools
-  executions: ToolExecutionMetrics[]; // Lista de execuções das tools
+  callsRequested: number;
+  callsAttempted: number;
+  callsSucceeded: number;
+  callsFailed: number;
+  callsBlocked: number;
+  callsNotAttempted: number;
+  executions: ToolExecutionMetrics[];
 };
 
-export type ToolExecutionMetrics = {
-  id: string;
+export type ToolExecutionMetrics = Pick<
+  CallTrace,
+  'id' | 'round' | 'arguments' | 'error' | 'writeOutcomeUnknown'
+> & {
   toolName: string;
-  arguments: Record<string, unknown>;
   durationMs: number;
   success: boolean;
-  error?: {
-    reason: 'Unknown Tool' | 'Tool Execution Error';
-    message?: string;
-  };
 };

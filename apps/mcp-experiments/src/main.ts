@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { McpClient } from './clients/mcp.client.js';
 import { OllamaClient } from './clients/ollama.client.js';
 import { getExperimentConfig } from './config/variables.js';
+import { benchmarkReference } from './scenarios/reference.js';
 import { scenarios } from './scenarios/scenarios.js';
 import { executeScenario } from './runner.js';
 import { createReport } from './utils/create-report.js';
@@ -31,6 +32,23 @@ export async function main(args: string[]) {
   }
 
   const config = values['list-tools'] ? null : getExperimentConfig();
+  const reference = process.env.EXPERIMENT_REFERENCE_TIME;
+  if (config && reference) {
+    const date = new Date(reference);
+    if (
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString().replace('.000Z', 'Z') !== reference
+    ) {
+      throw new Error('Invalid UTC timestamp for EXPERIMENT_REFERENCE_TIME');
+    }
+  }
+  if (config && reference !== benchmarkReference) {
+    console.warn(
+      '[BENCHMARK] Outside the reference configuration. Set EXPERIMENT_REFERENCE_TIME=' +
+        benchmarkReference +
+        ' for both APIs and the runner.',
+    );
+  }
   const mcp = new McpClient();
   try {
     await mcp.connect();
@@ -61,7 +79,9 @@ export async function main(args: string[]) {
       );
 
       results.push(result);
-      console.log(`[INFO] Scenario ${scenario.id} completed`);
+      console.log(
+        `[INFO] Scenario ${scenario.id} stopped: ${result.execution.stopReason}`,
+      );
     }
 
     await createReport(`single-${model}-${descriptionType}`, results, {

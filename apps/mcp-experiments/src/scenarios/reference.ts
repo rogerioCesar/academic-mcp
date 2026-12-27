@@ -1,0 +1,1 @@
+export const benchmarkReference = '2026-12-26T12:00:00Z';

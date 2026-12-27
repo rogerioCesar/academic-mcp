@@ -1,37 +1,224 @@
-import { ExpectedTools } from '../types/scenarios.types.js';
-import { ExperimentMetrics } from '../types/metrics.types.js';
+import type { TraceMessage } from '../types/agent.js';
+import type { ExpectedTools } from '../types/scenarios.types.js';
+import type { ExperimentMetrics } from '../types/metrics.types.js';
+import { confirmed, isQuery, matches, timestamp } from './contracts.js';
+import { evidence, precedes, type Call, type Evidence } from './evidence.js';
+import { binding, includesTitles, targets } from './dependencies.js';
+import { Dimension, selection } from './selection.js';
+
+function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
+  const required: string[] = [],
+    missing: string[] = [],
+    optional: string[] = [],
+    alternatives: string[] = [],
+    unresolved: string[] = [];
+  const unexpected = new Set(trace.map((e) => e.call.name));
+  // Keep temporal evidence separate from evidence that the data was correct.
+  const observed = new Map<string, Evidence[]>();
+  const proof = new Map<string, Evidence[]>();
+  const args = new Dimension(),
+    queries = new Dimension(),
+    order = new Dimension(),
+    data = new Dimension(),
+    conditions = new Dimension(),
+    completion = new Dimension();
+  const repetitions = new Dimension();
+  const previous = new Set<string>();
+  for (const { call, success } of trace) {
+    const key = JSON.stringify([
+      call.name,
+      Object.entries(call.arguments).sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+    repetitions.check(
+      !previous.has(key),
+      call.name + ': repeated after success',
+    );
+    if (success) previous.add(key);
+  }
+
+  for (const tool of rules) {
+    const { name, when } = tool;
+    const variants = [
+      tool,
+      ...(tool.alternatives ?? []).map((alt) => ({ ...tool, ...alt })),
+    ];
+    const requests = trace.filter((e) =>
+      variants.some((v) => v.name === e.call.name),
+    );
+    observed.set(name, requests);
+    const from = binding(tool);
+    const sources = from ? proof.get(from.tool) : undefined;
+    const source = requests.length
+      ? (sources?.findLast((p) => precedes(p, requests[0])) ?? sources?.at(-1))
+      : sources?.at(-1);
+    const eligible = when ? targets(tool, source, now) : undefined;
+    const used = requests.length > 0;
+    if (when) {
+      if (!eligible) unresolved.push(name);
+      const active = Boolean(eligible?.length);
+      conditions.check(
+        !!eligible && used === active,
+        name +
+          (!eligible
+            ? ': unknown condition'
+            : active
+              ? ': required'
+              : ': forbidden'),
+      );
+      if (!eligible || !active) {
+        completion.check(
+          !!eligible && !used,
+          name + ': conditional action unresolved or forbidden',
+        );
+        if (used && from) {
+          for (const request of requests) {
+            order.check(
+              observed.get(from.tool)?.some((p) => precedes(p, request)) ??
+                false,
+              name + ': missing prior result',
+            );
+            data.check(false, name + ': no eligible target');
+          }
+        }
+        continue;
+      }
+    }
+    for (const variant of variants) unexpected.delete(variant.name);
+    if (tool.optional && !when) {
+      if (used) optional.push(name);
+    } else {
+      required.push(name);
+      if (!used) missing.push(name);
+    }
+    const dependencies = new Set(tool.after ?? []);
+    if (from) dependencies.add(from.tool);
+    if (tool.includeEventTitles) dependencies.add('neabi_list_events');
+    const successes: Evidence[] = [];
+    for (const e of requests) {
+      const call = e.call;
+      const label = call.id ?? String(e.index + 1);
+      const issue = name + ' #' + label;
+      const variant = variants.find(
+        (v) => v.name === call.name && matches(v, call.arguments, from?.field),
+      );
+      if (variant && variant !== tool) alternatives.push(call.name);
+      let ordered = true;
+      for (const dependency of dependencies) {
+        const prior =
+          observed.get(dependency)?.some((p) => precedes(p, e)) ?? false;
+        if (!order.check(prior, issue + ': requires earlier ' + dependency))
+          ordered = false;
+      }
+      let linked = true;
+      if (from) {
+        const prior = proof.get(from.tool)?.findLast((p) => precedes(p, e));
+        const ids = targets(tool, prior, now);
+        linked = data.check(
+          Boolean(ids?.includes(call.arguments[from.field] as string)),
+          issue + ': unverified ' + from.field,
+        );
+      }
+      if (tool.includeEventTitles) {
+        const events = proof
+          .get('neabi_list_events')
+          ?.findLast((p) => precedes(p, e));
+        linked =
+          data.check(
+            includesTitles(events, call.arguments.description),
+            issue + ': missing event titles',
+          ) && linked;
+      }
+      const correct = args.check(
+        Boolean(variant) && (!from || linked),
+        issue + ': incorrect arguments',
+      );
+      const verified =
+        correct &&
+        ordered &&
+        linked &&
+        e.success &&
+        confirmed(call.name, call.arguments, e.output, tool.expectedEmpty);
+      if (verified) successes.push(e);
+    }
+    proof.set(name, successes);
+    if (isQuery(name) && (used || !tool.optional))
+      queries.check(
+        successes.length > 0,
+        name + ': missing or inconsistent result',
+      );
+    if (!tool.optional || when) {
+      const duplicateWrite =
+        /_create_|_submit_/.test(name) &&
+        requests.filter((e) => e.success).length > 1;
+      completion.check(
+        successes.length > 0 && !duplicateWrite,
+        name +
+          (duplicateWrite ? ': multiple mutations' : ': no confirmed result'),
+      );
+    }
+  }
+
+  const toolSelection = selection(
+    required,
+    missing,
+    [...unexpected],
+    optional,
+    [...new Set(alternatives)],
+    unresolved,
+  );
+  const coordination = [order, data, conditions].filter((d) => d.total > 0);
+  return {
+    toolSelection,
+    argumentAccuracy: args.result(),
+    repetitions: repetitions.result(),
+    orderDependencies: order.result(),
+    dataDependencies: data.result(),
+    conditionalOperations: conditions.result(),
+    coordination: {
+      passed: coordination.length
+        ? !coordination.some((d) => d.issues.length)
+        : null,
+      issues: coordination.flatMap((d) => d.issues),
+    },
+    queryResults: queries.result(),
+    taskCompletion: completion.result(),
+  };
+}
 
 export function evaluateScenario(
   expectedTools: ExpectedTools[],
-  toolCalls: {
-    name: string;
-    arguments: Record<string, unknown>;
-  }[],
+  toolCalls: Call[],
   metrics: ExperimentMetrics,
+  history: TraceMessage[],
+  referenceTime: string,
+  alternativePaths: ExpectedTools[][] = [],
 ) {
-  const calledTools = new Set(toolCalls.map(({ name }) => name));
-
-  const missingTools = expectedTools
-    .filter(({ name, optional }) => !optional && !calledTools.has(name))
-    .map(({ name }) => name);
-
-  const unexpectedTools = toolCalls
-    .filter(({ name }) => !expectedTools.some((tool) => tool.name === name))
-    .map(({ name }) => name);
-
-  const optionalToolsUsed = expectedTools
-    .filter(({ name, optional }) => optional && calledTools.has(name))
-    .map(({ name }) => name);
-
-  return {
-    toolSelection: {
-      passed: missingTools.length === 0 && unexpectedTools.length === 0,
-      ...(missingTools.length > 0 && { missingTools }),
-      ...(unexpectedTools.length > 0 && { unexpectedTools }),
-      ...(optionalToolsUsed.length > 0 && { optionalToolsUsed }),
-    },
-    toolExecution: {
-      passed: metrics.tools.executions.every(({ success }) => success),
-    },
-  };
+  const trace = evidence(toolCalls, metrics, history);
+  const execution = new Dimension();
+  for (const [index, attempt] of metrics.tools.executions.entries()) {
+    const entry = attempt.id
+      ? trace.find((e) => e.call.id === attempt.id)
+      : trace[index];
+    execution.check(
+      Boolean(entry?.success),
+      attempt.toolName + ': failed attempt',
+    );
+  }
+  const paths = [expectedTools, ...alternativePaths].map(
+    (rules, pathIndex) => ({
+      pathIndex,
+      ...evaluatePath(rules, trace, timestamp(referenceTime)),
+    }),
+  );
+  // Choose one whole route by selection, then argument errors. No mixing successful substeps.
+  const distance = ({ toolSelection: s }: (typeof paths)[number]) =>
+    s.fn + s.fp + s.unresolved.length;
+  const best = paths.reduce((a, b) => {
+    const difference = distance(b) - distance(a);
+    if (difference !== 0) return difference < 0 ? b : a;
+    return b.argumentAccuracy.issues.length < a.argumentAccuracy.issues.length
+      ? b
+      : a;
+  });
+  return { ...best, toolExecution: execution.result() };
 }

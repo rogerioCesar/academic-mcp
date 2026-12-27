@@ -26,8 +26,12 @@ export class McpClient {
     return (await this.client.listTools()).tools;
   }
 
-  async callTool(name: string, args: Record<string, unknown> = {}) {
-    return this.client.callTool({ name, arguments: args });
+  async callTool(
+    name: string,
+    args: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ) {
+    return this.client.callTool({ name, arguments: args }, { signal });
   }
 
   async close() {

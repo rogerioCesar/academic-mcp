@@ -13,6 +13,7 @@ function setup(t) {
   process.env.OLLAMA_HOST = 'http://127.0.0.1:1';
   process.env.OLLAMA_MODEL = 'mock';
   process.env.DESCRIPTION_TYPE = 'concise';
+  process.env.EXPERIMENT_REFERENCE_TIME = '2026-12-26T12:00:00Z';
   const log = t.mock.method(console, 'log', () => {});
   const connect = t.mock.method(McpClient.prototype, 'connect', async () => {});
   const close = t.mock.method(McpClient.prototype, 'close', async () => {});
@@ -51,6 +52,8 @@ test('rejects invalid arguments before connecting', async (t) => {
   await assert.rejects(main(['--scenario']));
   await assert.rejects(main(['--scenario', 'sc-7', '--scenario', 'sc-2']));
   await assert.rejects(main(['--list-tools', '--scenario', 'sc-7']));
+  process.env.EXPERIMENT_REFERENCE_TIME = '2026-02-30T00:00:00Z';
+  await assert.rejects(main([]), /Invalid UTC timestamp/);
   assert.equal(connect.mock.callCount(), 0);
 });
 
@@ -59,6 +62,9 @@ test('scenario selects just sc-7 and keeps the judge by default', async (t) => {
   await main(['--scenario', 'sc-7']);
   assert.equal(chat.mock.callCount(), 1);
   assert.equal(judge.mock.callCount(), 1);
+  assert.deepEqual(chat.mock.calls[0].arguments, [scenarios[6].prompt, [{ name: 'sample' }]]);
+  assert.equal(reports[0].runnerReferenceTime, reports[0].benchmarkReference);
+  assert.equal(judge.mock.calls[0].arguments[0].referenceTime, reports[0].benchmarkReference);
   assert.equal(reports[0].results.length, 1);
   assert.equal(reports[0].results[0].scenario.scenarioId, 'sc-7');
 });
