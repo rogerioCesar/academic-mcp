@@ -61,7 +61,7 @@ export class LoansService {
         status: dto?.status,
       },
       include: { material: true },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 

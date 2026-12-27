@@ -58,7 +58,7 @@ export class ApplicationsService {
     return this.prismaService.application.findMany({
       where: { studentId, status: dto?.status },
       include: { aidCall: { select: { id: true, title: true, status: true } } },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }],
     });
   }
 
@@ -67,7 +67,7 @@ export class ApplicationsService {
 
     return this.prismaService.application.findMany({
       where: { callId, status: dto?.status },
-      orderBy: { submittedAt: 'desc' },
+      orderBy: [{ submittedAt: 'desc' }, { id: 'asc' }],
     });
   }
 

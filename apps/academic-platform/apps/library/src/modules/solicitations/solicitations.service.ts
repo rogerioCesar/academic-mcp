@@ -28,7 +28,7 @@ export class SolicitationsService {
           : undefined,
         requesterId: dto?.requesterId,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 

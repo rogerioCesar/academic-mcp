@@ -42,7 +42,7 @@ export class MaterialsService {
           ? { contains: dto.title, mode: 'insensitive' }
           : undefined,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 

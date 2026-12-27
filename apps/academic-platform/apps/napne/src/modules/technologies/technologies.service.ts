@@ -41,7 +41,7 @@ export class TechnologiesService {
           ? { contains: dto.name, mode: 'insensitive' }
           : undefined,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 

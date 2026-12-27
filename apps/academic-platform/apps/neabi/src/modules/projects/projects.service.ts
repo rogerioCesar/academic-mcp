@@ -32,16 +32,14 @@ export class ProjectsService {
             }
           : undefined,
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 
   async findById(id: string) {
     const project = await this.prismaService.project.findUnique({
       where: { id },
-      include: { events: true },
+      include: { events: { orderBy: [{ startDate: 'asc' }, { id: 'asc' }] } },
     });
 
     if (!project) throw new NotFoundException('Project not found');

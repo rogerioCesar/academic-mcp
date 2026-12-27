@@ -1,0 +1,56 @@
+# Use with docker-compose.yml and a separate Compose project. Never reuse postgres_data.
+x-clock: &clock "2026-12-26T12:00:00Z"
+services:
+  postgres:
+    environment:
+      BENCHMARK_DB_PASSWORD: ${BENCHMARK_DB_PASSWORD:?Set a dedicated benchmark password}
+    volumes: !override
+      - benchmark_data:/var/lib/postgresql
+      - ./scripts/init-benchmark.sh:/docker-entrypoint-initdb.d/init-benchmark.sh:ro,Z
+    ports: !override
+      - "127.0.0.1:55432:5432"
+
+  library-migrate:
+    environment:
+      DATABASE_URL: &library postgresql://academic_experiment:${BENCHMARK_DB_PASSWORD}@postgres:5432/library_experiment
+  napne-migrate:
+    environment:
+      DATABASE_URL: &napne postgresql://academic_experiment:${BENCHMARK_DB_PASSWORD}@postgres:5432/napne_experiment
+  neabi-migrate:
+    environment:
+      DATABASE_URL: &neabi postgresql://academic_experiment:${BENCHMARK_DB_PASSWORD}@postgres:5432/neabi_experiment
+  assistance-migrate:
+    environment:
+      DATABASE_URL: &assistance postgresql://academic_experiment:${BENCHMARK_DB_PASSWORD}@postgres:5432/student_assistance_experiment
+
+  library-api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: *library
+      EXPERIMENT_REFERENCE_TIME: *clock
+      BENCHMARK_MODE: "isolated"
+  napne-api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: *napne
+      EXPERIMENT_REFERENCE_TIME: *clock
+      BENCHMARK_MODE: "isolated"
+  neabi-api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: *neabi
+      EXPERIMENT_REFERENCE_TIME: *clock
+      BENCHMARK_MODE: "isolated"
+  assistance-api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: *assistance
+      EXPERIMENT_REFERENCE_TIME: *clock
+      BENCHMARK_MODE: "isolated"
+  mcp-server:
+    ports: !override
+      - "127.0.0.1:53000:3000"
+    environment:
+      BENCHMARK_MODE: "isolated"
+volumes:
+  benchmark_data:

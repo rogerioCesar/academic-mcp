@@ -44,7 +44,7 @@ export class RequestsService {
         technology: true,
         _count: { select: { followUps: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
   }
 
@@ -53,7 +53,7 @@ export class RequestsService {
       where: { id },
       include: {
         technology: true,
-        followUps: { orderBy: { date: 'desc' } },
+        followUps: { orderBy: [{ date: 'desc' }, { id: 'asc' }] },
       },
     });
 
@@ -102,7 +102,7 @@ export class RequestsService {
 
     return this.prismaService.followUp.findMany({
       where: { requestId },
-      orderBy: { date: 'desc' },
+      orderBy: [{ date: 'desc' }, { id: 'asc' }],
     });
   }
 }

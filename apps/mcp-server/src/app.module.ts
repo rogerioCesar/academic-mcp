@@ -1,3 +1,4 @@
+import { BenchmarkController } from './benchmark.controller.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { McpModule } from '@nestjs/mcp';
@@ -8,6 +9,7 @@ import { LibraryModule } from './modules/library/library.module.js';
 import { NapneModule } from './modules/napne/napne.module.js';
 
 @Module({
+  controllers: [BenchmarkController],
   imports: [
     McpModule.forRoot({
       name: 'academic-mcp',

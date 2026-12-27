@@ -1,3 +1,4 @@
+import { benchmarkIdentity } from '@app/common';
 import { Controller, Get } from '@nestjs/common';
 import {
   HealthCheck,
@@ -13,6 +14,11 @@ export class HealthController {
     private readonly prismaIndicator: PrismaHealthIndicator,
     private readonly prismaService: PrismaService,
   ) {}
+
+  @Get('benchmark')
+  identity() {
+    return benchmarkIdentity(this.prismaService);
+  }
 
   @Get('live')
   @HealthCheck()

@@ -36,6 +36,7 @@ export class EventsService {
 
   async findAll(dto: FindEventsDto) {
     return this.prismaService.event.findMany({
+      orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
       where: {
         projectId: dto?.projectId,
         status: dto?.status,
