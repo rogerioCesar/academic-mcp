@@ -1,3 +1,4 @@
+import { validateSchedule } from '../validate-schedule.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateEventDto } from './dto/create-event.dto.js';
@@ -15,6 +16,7 @@ export class EventsService {
   async create(dto: CreateEventDto) {
     if (dto.projectId) await this.projectsService.findById(dto.projectId);
 
+    validateSchedule(dto);
     return this.prismaService.event.create({
       data: {
         ...dto,
@@ -54,15 +56,16 @@ export class EventsService {
   }
 
   async update(id: string, dto: UpdateEventDto) {
-    await this.findById(id);
+    const current = await this.findById(id);
+    validateSchedule(dto, current);
     if (dto.projectId) await this.projectsService.findById(dto.projectId);
 
     return this.prismaService.event.update({
       where: { id },
       data: {
         ...dto,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
+        ...(dto.startDate && { startDate: new Date(dto.startDate) }),
+        ...(dto.endDate && { endDate: new Date(dto.endDate) }),
       },
     });
   }

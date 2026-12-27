@@ -213,7 +213,7 @@ const descriptions: Record<string, ToolDescription> = {
       Requires the following information:
       - User ID: identifier of the user requesting the loan.
       - Material ID: UUID of the material to be borrowed.
-      - Due date: loan due date in ISO 8601 datetime format, including timezone offset. Must be in the future.
+      - Due date: loan due date in YYYY-MM-DD format. Must be in the future.
 
       When the loan is created, the material's available quantity is decremented by one.
 

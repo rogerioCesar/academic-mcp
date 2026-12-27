@@ -89,13 +89,13 @@ const descriptions: Record<string, ToolDescription> = {
       Requires the following information:
       - Title: the aid call title, with at least 3 characters.
       - Modality: the type of student assistance offered, with at least 3 characters.
-      - Open date: the date and time when applications become available.
-      - Closing date: the date and time when applications end.
+      - Open date: the date when applications become available.
+      - Closing date: the date when applications end.
 
       Optional field:
       - Status: OPEN, CLOSED, or SUSPENDED. Defaults to OPEN if not provided.
 
-      Date fields must use ISO 8601 datetime format with an explicit timezone offset.
+      Date fields must use YYYY-MM-DD format.
 
       Validation rules:
       - The title must contain at least 3 characters.
@@ -131,12 +131,12 @@ const descriptions: Record<string, ToolDescription> = {
       - Title: the aid call title, with at least 3 characters.
       - Modality: the type of student assistance offered, with at least 3 characters.
       - Status: OPEN, CLOSED, or SUSPENDED.
-      - Open date: the date and time when applications become available.
-      - Closing date: the date and time when applications end.
+      - Open date: the date when applications become available.
+      - Closing date: the date when applications end.
 
       All update fields are optional. Only provided fields are modified; omitted fields retain their current values.
 
-      Date fields must use ISO 8601 datetime format with an explicit timezone offset.
+      Date fields must use YYYY-MM-DD format.
 
       Validation rules:
       - The title must contain at least 3 characters.

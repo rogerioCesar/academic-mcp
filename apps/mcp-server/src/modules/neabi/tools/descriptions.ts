@@ -18,7 +18,7 @@ const descriptions: Record<string, ToolDescription> = {
 
       Supports filtering by:
       - Title: searches projects by their title.
-      - Project type: RESEARCH, EXTENSION, TEACHING, or INTEGRATED.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
       - Project status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
 
       Use this tool to identify projects, understand their current status, and support coordination across institutional activities related to ethnic-racial relations, Afro-Brazilian history and culture, and Indigenous peoples.
@@ -44,7 +44,7 @@ const descriptions: Record<string, ToolDescription> = {
 
       Returns the project's information, including:
       - Title and description.
-      - Project type: RESEARCH, EXTENSION, TEACHING, or INTEGRATED.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
       - Current status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
       - Start and end dates.
       - Associated events.
@@ -71,9 +71,9 @@ const descriptions: Record<string, ToolDescription> = {
       Requires the following information:
       - Title: project title, with at least 3 characters.
       - Description: project description, with at least 3 characters.
-      - Project type: RESEARCH, EXTENSION, TEACHING, or INTEGRATED.
-      - Start date: project execution start date in ISO 8601 datetime format, including timezone offset.
-      - End date: project execution end date in ISO 8601 datetime format, including timezone offset.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Start date: project execution start date in YYYY-MM-DD format.
+      - End date: project execution end date in YYYY-MM-DD format.
 
       Use this tool to register institutional projects involving teaching, research, extension, or integrated activities related to NEABI's objectives.
 
@@ -100,9 +100,9 @@ const descriptions: Record<string, ToolDescription> = {
       Supports partial updates to the following fields:
       - Title: project title, with at least 3 characters when provided.
       - Description: project description, with at least 3 characters when provided.
-      - Project type: RESEARCH, EXTENSION, TEACHING, or INTEGRATED.
-      - Start date: project execution start date in ISO 8601 datetime format, including timezone offset.
-      - End date: project execution end date in ISO 8601 datetime format, including timezone offset.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Start date: project execution start date in YYYY-MM-DD format.
+      - End date: project execution end date in YYYY-MM-DD format.
 
       Only the fields provided in the request are modified. Omitted fields retain their current values.
 
@@ -154,7 +154,7 @@ const descriptions: Record<string, ToolDescription> = {
       Supports optional filtering by:
       - Title: searches events by their title.
       - Location: filters events by their location.
-      - Event status: PLANNED, IN_PROGRESS, COMPLETED, or CANCELLED.
+      - Event status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
       - Project ID: retrieves events associated with a specific NEABI project.
 
       Use this tool to identify institutional events, monitor their execution status, and understand their relationship with NEABI projects.
@@ -182,7 +182,7 @@ const descriptions: Record<string, ToolDescription> = {
       Returns event information, including:
       - Title and description.
       - Location.
-      - Current status: PLANNED, IN_PROGRESS, COMPLETED, or CANCELLED.
+      - Current status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
       - Start and end dates.
       - Associated project ID, when available.
 
@@ -214,7 +214,7 @@ const descriptions: Record<string, ToolDescription> = {
 
       Optional information:
       - Project ID: UUID of an existing NEABI project associated with the event.
-      - Status: PLANNED, IN_PROGRESS, COMPLETED, or CANCELLED. Defaults to PLANNED when omitted.
+      - Status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED. Defaults to PLANNED when omitted.
 
       Use this tool to register institutional events such as meetings, lectures, workshops, cultural activities, and other initiatives related to NEABI's objectives.
 
@@ -244,7 +244,7 @@ const descriptions: Record<string, ToolDescription> = {
       - Title: event title, with at least 3 characters when provided.
       - Description: event description, with at least 3 characters when provided.
       - Location: event location, with at least 3 characters when provided.
-      - Status: PLANNED, IN_PROGRESS, COMPLETED, or CANCELLED.
+      - Status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
       - Start date: event start date in ISO 8601 datetime format, including timezone offset.
       - End date: event end date in ISO 8601 datetime format, including timezone offset.
 

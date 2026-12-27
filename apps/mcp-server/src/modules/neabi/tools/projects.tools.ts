@@ -66,7 +66,9 @@ export class ProjectsTools {
       readOnlyHint: false,
       destructiveHint: false,
     },
-    inputSchema: updateProjectSchema,
+    inputSchema: updateProjectSchema.safeExtend({
+      id: z.uuid().describe('UUID of the project to update'),
+    }),
   })
   async updateProject(params: UpdateProjectDto & { id: string }) {
     const { id, ...input } = params;

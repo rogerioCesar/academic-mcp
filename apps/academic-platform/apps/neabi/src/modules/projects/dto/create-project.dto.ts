@@ -1,13 +1,20 @@
+import { rangeError, validDateRange } from '../../date-range.js';
 import z from 'zod';
 import { ProjectStatus, ProjectType } from '../../../generated/prisma/enums.js';
 
-export const createProjectSchema = z.strictObject({
+export const projectFields = z.strictObject({
   title: z.string().min(3),
   description: z.string().min(3),
   type: z.enum(ProjectType),
-  status: z.enum(ProjectStatus).default('PLANNING'),
+  status: z.enum(ProjectStatus),
   startDate: z.iso.date(),
   endDate: z.iso.date(),
 });
+
+export const createProjectSchema = projectFields
+  .extend({
+    status: projectFields.shape.status.default('PLANNING'),
+  })
+  .refine(validDateRange, rangeError);
 
 export type CreateProjectDto = z.infer<typeof createProjectSchema>;

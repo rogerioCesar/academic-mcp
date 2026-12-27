@@ -1,7 +1,7 @@
 export enum ProjectType {
   RESEARCH = 'RESEARCH',
   EXTENSION = 'EXTENSION',
-  TEACHING = 'TEACHING',
+  TEACH = 'TEACH',
   INTEGRATED = 'INTEGRATED',
 }
 

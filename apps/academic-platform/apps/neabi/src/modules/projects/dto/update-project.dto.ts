@@ -1,6 +1,9 @@
+import { rangeError, validDateRange } from '../../date-range.js';
 import z from 'zod';
-import { createProjectSchema } from './create-project.dto.js';
+import { projectFields } from './create-project.dto.js';
 
-export const updateProjectSchema = createProjectSchema.partial();
+export const updateProjectSchema = projectFields
+  .partial()
+  .refine(validDateRange, rangeError);
 
 export type UpdateProjectDto = z.infer<typeof updateProjectSchema>;

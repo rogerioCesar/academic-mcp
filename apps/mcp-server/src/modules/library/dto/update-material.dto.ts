@@ -1,7 +1,7 @@
 import z from 'zod';
-import { createMaterialSchema } from './create-material.dto.js';
+import { materialFields } from './create-material.dto.js';
 
-export const updateMaterialSchema = createMaterialSchema
+export const updateMaterialSchema = materialFields
   .omit({ availableQuantity: true })
   .partial();
 

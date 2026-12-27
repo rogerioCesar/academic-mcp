@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -14,6 +15,14 @@ export class MaterialsService {
 
   async create(dto: CreateMaterialDto) {
     const { availableQuantity, ...data } = dto;
+    if (
+      availableQuantity !== undefined &&
+      availableQuantity > data.totalQuantity
+    ) {
+      throw new BadRequestException(
+        'Available quantity cannot exceed total quantity',
+      );
+    }
 
     return this.prismaService.material.create({
       data: {
@@ -48,10 +57,23 @@ export class MaterialsService {
   }
 
   async update(id: string, dto: UpdateMaterialDto) {
-    await this.findById(id);
+    const material = await this.findById(id);
+    if (
+      dto.totalQuantity !== undefined &&
+      dto.totalQuantity < material.availableQuantity
+    ) {
+      throw new BadRequestException(
+        'Total quantity cannot be below available quantity',
+      );
+    }
 
     return this.prismaService.material.update({
-      where: { id },
+      where: {
+        id,
+        ...(dto.totalQuantity !== undefined && {
+          availableQuantity: { lte: dto.totalQuantity },
+        }),
+      },
       data: dto,
     });
   }

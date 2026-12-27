@@ -66,9 +66,8 @@ export class EventsTools {
       readOnlyHint: false,
       destructiveHint: false,
     },
-    inputSchema: z.strictObject({
+    inputSchema: updateEventSchema.safeExtend({
       id: z.uuid().describe('UUID of the event to update'),
-      ...updateEventSchema.shape,
     }),
   })
   async updateEvent(params: UpdateEventDto & { id: string }) {

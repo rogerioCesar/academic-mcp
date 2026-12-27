@@ -7,6 +7,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { CreateLoanDto } from './dto/create-loan.dto.js';
 import { FindLoansDto } from './dto/find-loans.dto.js';
 import { LoanStatus } from '../../generated/prisma/enums.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 
 @Injectable()
 export class LoansService {
@@ -72,6 +73,21 @@ export class LoansService {
     return loan;
   }
 
+  private async restoreCopy(tx: Prisma.TransactionClient, materialId: string) {
+    const { count } = await tx.material.updateMany({
+      where: {
+        id: materialId,
+        availableQuantity: { lt: tx.material.fields.totalQuantity },
+      },
+      data: { availableQuantity: { increment: 1 } },
+    });
+    if (count === 0) {
+      throw new BadRequestException(
+        'Available quantity cannot exceed total quantity',
+      );
+    }
+  }
+
   async returnLoan(id: string) {
     return this.prismaService.$transaction(async (tx) => {
       const loan = await tx.loan.findUnique({ where: { id } });
@@ -87,10 +103,7 @@ export class LoansService {
         );
       }
 
-      await tx.material.update({
-        where: { id: loan.materialId },
-        data: { availableQuantity: { increment: 1 } },
-      });
+      await this.restoreCopy(tx, loan.materialId);
 
       return tx.loan.update({
         where: { id },
@@ -113,10 +126,7 @@ export class LoansService {
         throw new BadRequestException('Only active loans can be cancelled');
       }
 
-      await tx.material.update({
-        where: { id: loan.materialId },
-        data: { availableQuantity: { increment: 1 } },
-      });
+      await this.restoreCopy(tx, loan.materialId);
 
       return tx.loan.update({
         where: { id },
