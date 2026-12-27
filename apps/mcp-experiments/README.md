@@ -22,9 +22,37 @@ The deterministic checks remain available. No semantic pass or fail is assigned.
 
 ## Offline regression tests
 
-Build first. The tests use the compiled code and simulate MCP, Ollama and report writes.
+The test command builds the module, runs the Vitest suite and executes the original Node regression tests. All external calls are simulated.
 
 ```bash
-npm --prefix apps/mcp-experiments run build
-node apps/mcp-experiments/test/cli.test.cjs
+npm --prefix apps/mcp-experiments test
 ```
+
+## Agent policy and trace
+
+Configure the agent in `apps/mcp-experiments/.env` or export variables before starting the CLI. The report saves the effective policy in each scenario's `execution.policy`. Limits are positive integers.
+
+| Variable | Default | Scope |
+| --- | --- | --- |
+| `AGENT_ERROR_POLICY` | `fail-fast` | Stop at the first tool error. Use `recover` to allow a new model decision after an unknown tool or a failed read. |
+| `AGENT_MAX_ROUNDS` | `10` | Model turns, including the final response. |
+| `AGENT_MAX_CALLS` | `100` | Tool requests per scenario across all rounds. Excess requests are recorded and blocked. At the exact limit the model may still return a final answer. |
+| `AGENT_TIMEOUT_MS` | `1800000` | Elapsed time across all Ollama agent requests and MCP calls in one scenario. Discovery, the separate judge and report writing are outside this budget. |
+
+For a diagnostic run with bounded recovery, use the following command from the repository root.
+
+```bash
+AGENT_ERROR_POLICY=recover AGENT_MAX_ROUNDS=5 AGENT_MAX_CALLS=8 AGENT_TIMEOUT_MS=120000 \
+  npm --prefix apps/mcp-experiments run dev -- --scenario sc-7 --no-judge
+```
+
+A tool failure interrupts the remaining batch. Recovery gives the model the error and the skipped requests in its next turn. The client never resends a batch automatically. Only an explicit MCP `readOnlyHint: true` permits recovery after an attempted tool fails. A failed operation with possible side effects ends the scenario with `writeOutcomeUnknown: true`. Cancellation cannot establish whether the server committed a change. Check the database before manually repeating the operation.
+
+### Reading a scenario report
+
+- `execution.toolCalls` lists all requests in order with a UUID, one-based round, name, arguments, status and any result, duration or error. Join the UUID to `chatHistory[].callIds` on assistant messages, `chatHistory[].callId` on tool messages and `metrics.tools.executions[].id` on attempted calls. Local IDs and the oracle stay outside the agent prompt.
+- `callsRequested = callsAttempted + callsBlocked + callsNotAttempted`. Blocked calls were explicitly refused. A skipped batch tail is recorded as `not_attempted`.
+- `callsAttempted = callsSucceeded + callsFailed`. Only actual MCP attempts contribute to tool latency. A later recovery preserves the failed attempt and its error.
+- `execution.stopReason` distinguishes `final_response`, `round_limit`, `call_limit`, `timeout`, `model_length_limit`, `model_error`, `unknown_tool`, `tool_error` and `write_outcome_unknown`. Timeout takes precedence when a write times out. Truncated turns never dispatch tools.
+- `execution.loopCompleted` and the compatibility field `execution.completed` are true only for a normal final response. `evaluation.activityCompleted` requires confirmed operations, a final response and a language score of at least 3 of 4. See the [scoring protocol](BENCHMARK.md#avaliação-determinística-da-sprint-4). It is null without a usable score or if a write outcome is uncertain. A judge failure is recorded in `evaluation.judgeError`.
+- Keep reports private. They contain raw arguments, model messages, MCP payloads and errors.
