@@ -3,13 +3,12 @@ import type { Snapshot, Row } from './session.js';
 import type { Scenario } from '../types/scenarios.types.js';
 import type { OllamaClient } from '../clients/ollama.client.js';
 import { evidence } from '../evaluators/evidence.js';
+import { confirmed, isRecord, matches } from '../evaluators/contracts.js';
 import {
-  confirmed,
-  isRecord,
-  matches,
-  timestamp,
-} from '../evaluators/contracts.js';
-import { binding, includesTitles } from '../evaluators/dependencies.js';
+  binding,
+  includesTitles,
+  referenceTargets,
+} from '../evaluators/dependencies.js';
 import { filteredRows, inserts } from '../evaluators/queries.js';
 
 export type Raw = Awaited<ReturnType<OllamaClient['chat']>>;
@@ -69,47 +68,10 @@ export function verifyEffects(
     const table = inserts[rule.name];
     if (!table) continue;
     const source = binding(rule);
-    let allowed: string[] | undefined;
-    if (rule.when && source) {
-      const filter = rules.find((t) => t.name === source.tool)?.arguments;
-      const candidates = filter && filteredRows(before, source.tool, filter);
-      if (
-        !candidates ||
-        (rule.when === 'open-aid-call' && !before.Application)
-      ) {
-        issues.push('Missing reference data for ' + rule.name);
-        continue;
-      }
-      if (rule.when === 'open-aid-call') {
-        if (candidates.length !== 1) issues.push('Missing or ambiguous notice');
-        allowed = candidates
-          .filter(
-            (c) =>
-              c.status === 'OPEN' &&
-              timestamp(c.openAt) <= instant &&
-              instant <= timestamp(c.closesAt) &&
-              !before.Application.some(
-                (a) =>
-                  a.callId === c.id &&
-                  a.studentId === rule.arguments?.studentId &&
-                  a.status !== 'CANCELLED',
-              ),
-          )
-          .map((c) => c.id);
-      } else {
-        const books = candidates.filter((m) => Number(m.availableQuantity) > 0);
-        const max = Math.max(
-          0,
-          ...books.map((b) => Number(b.availableQuantity)),
-        );
-        allowed = books
-          .filter(
-            (b) =>
-              rule.when !== 'most-available-material' ||
-              b.availableQuantity === max,
-          )
-          .map((b) => b.id);
-      }
+    const allowed = referenceTargets(rule, rules, before, instant);
+    if (rule.when && !allowed) {
+      issues.push('Missing or ambiguous reference data for ' + rule.name);
+      continue;
     }
     const writes = trace.filter((t) => t.call.name === rule.name && t.success);
     if (allowed?.length === 0 || (rule.optional && !writes.length)) {

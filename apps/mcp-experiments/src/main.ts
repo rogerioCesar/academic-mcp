@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { readFile } from 'node:fs/promises';
+import { resumePlan, claimResume } from './benchmark/resume.js';
 import { catalog } from './benchmark/catalog.js';
 import {
   environment,
@@ -26,6 +28,7 @@ export async function main(args: string[]) {
       'list-tools': { type: 'boolean' },
       'reset-only': { type: 'boolean' },
       scenario: { type: 'string', multiple: true },
+      resume: { type: 'string', multiple: true },
       repetitions: { type: 'string' },
       'order-seed': { type: 'string' },
       'no-judge': { type: 'boolean' },
@@ -54,15 +57,22 @@ export async function main(args: string[]) {
       'Invalid UTC timestamp for EXPERIMENT_REFERENCE_TIME. Expected ' +
         benchmarkReference,
     );
+  if (
+    values.resume &&
+    (values.resume.length !== 1 || Object.keys(values).length !== 1)
+  )
+    throw new Error('Use --resume separately.');
+  const continuation =
+    values.resume === undefined
+      ? undefined
+      : resumePlan(await readFile(values.resume[0], 'utf8'));
   const config = values['reset-only'] ? null : getExperimentConfig();
   const descriptionType =
     config?.descriptionType ?? process.env.DESCRIPTION_TYPE ?? 'concise';
   const policy = agentPolicy();
-  const plan = schedule(
-    config ? selected : [],
-    values.repetitions,
-    values['order-seed'],
-  );
+  const plan =
+    continuation?.plan ??
+    schedule(config ? selected : [], values.repetitions, values['order-seed']);
   const settings = generation();
   const journal = await createJournal();
   let session: Session | undefined;
@@ -74,8 +84,10 @@ export async function main(args: string[]) {
       model: config?.model,
       generation: settings,
       transportTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 1800000),
-      orderSeed:
-        values['order-seed'] === undefined
+      resumedFrom: continuation?.resumedFrom,
+      orderSeed: continuation
+        ? continuation.orderSeed
+        : values['order-seed'] === undefined
           ? null
           : Number(values['order-seed']),
       plan: plan.map((p) => p.trial),
@@ -85,7 +97,11 @@ export async function main(args: string[]) {
       policy,
       judgeEnabled: false,
 
-      scenarios: config ? selected.map((s) => s.id) : [],
+      scenarios: continuation
+        ? continuation.scenarios
+        : config
+          ? selected.map((s) => s.id)
+          : [],
     };
     await journal.append('start', metadata);
     session = await openSession(descriptionType);
@@ -101,11 +117,12 @@ export async function main(args: string[]) {
       await journal.append('tools', { tools, hashes });
       verifyCatalog(descriptionType, hashes);
       const identity = await modelIdentity(host, model);
-      await journal.append('validated', {
-        ...identity,
-        hashes,
-        descriptionType,
-      });
+      const validation = { ...identity, hashes, descriptionType };
+      await journal.append('validated', validation);
+      if (continuation) {
+        continuation.check(metadata, validation, tools);
+        await claimResume(journal, continuation.resumedFrom.runId);
+      }
       const ollama = new OllamaClient(model, mcp, host, settings);
       const results = [];
       for (const item of plan) {
@@ -117,6 +134,7 @@ export async function main(args: string[]) {
           scenario,
           (observe) => executeScenario(tools, scenario, ollama, observe),
           trial,
+          continuation?.resumedFrom.datasetVersion,
         );
         results.push(result);
         console.log(

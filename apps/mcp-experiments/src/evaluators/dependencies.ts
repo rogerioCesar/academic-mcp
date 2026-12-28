@@ -1,6 +1,7 @@
 import type { ExpectedTools } from '../types/scenarios.types.js';
-import { isRecord, timestamp, validId, type Args } from './contracts.js';
-import type { Evidence } from './evidence.js';
+import { isRecord, timestamp, validId } from './contracts.js';
+import type { Snapshot } from '../benchmark/session.js';
+import { filteredRows } from './queries.js';
 
 export function binding(tool: ExpectedTools) {
   if (tool.when === 'open-aid-call')
@@ -12,12 +13,11 @@ export function binding(tool: ExpectedTools) {
 // Undefined denotes missing or ambiguous evidence. [] means no eligible target.
 export function targets(
   tool: ExpectedTools,
-  source: Evidence | undefined,
+  output: unknown,
   now: number,
 ): string[] | undefined {
-  const output = source?.output;
   if (!output) return;
-  const rows: Args[] = Array.isArray(output) ? output : [output];
+  const rows = Array.isArray(output) ? output : [output];
   if (rows.some((row) => !isRecord(row) || !validId(row.id))) return;
   if (tool.when === 'open-aid-call') {
     if (rows.length !== 1 || !Number.isFinite(now)) return;
@@ -59,5 +59,32 @@ export function includesTitles(events: unknown, description: unknown) {
         row.title.trim().length > 0 &&
         description.includes(row.title),
     )
+  );
+}
+
+// A failed or partial lookup must not change the selection denominator.
+// This reference is private to scoring and cannot establish UUID provenance.
+export function referenceTargets(
+  rule: ExpectedTools,
+  rules: ExpectedTools[],
+  before: Snapshot,
+  now: number,
+) {
+  const source = binding(rule);
+  if (!rule.when || !source) return;
+  const filter = rules.find((t) => t.name === source.tool)?.arguments;
+  if (!filter) return;
+  const rows = filteredRows(before, source.tool, filter);
+  const ids = targets(rule, rows, now);
+  if (rule.when !== 'open-aid-call' || !ids) return ids;
+  if (!before.Application) return;
+  return ids.filter(
+    (id) =>
+      !before.Application.some(
+        (a) =>
+          a.callId === id &&
+          a.studentId === rule.arguments?.studentId &&
+          a.status !== 'CANCELLED',
+      ),
   );
 }

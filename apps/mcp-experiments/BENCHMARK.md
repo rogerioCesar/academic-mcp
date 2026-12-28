@@ -79,11 +79,21 @@ A unidade de seleção é um requisito lógico do caminho escolhido. Uma ferrame
 | `precision` | TP / (TP + FP) |
 | `recall` | TP / (TP + FN) |
 | `f1` | 2 × TP / (2 × TP + FP + FN) |
-| `exactMatch` | Verdadeiro se há requisitos obrigatórios e não há omissões, extras ou condições sem evidência. Falso se há FN ou FP. Nos demais casos, nulo. |
+| `exactMatch` | Verdadeiro se há requisitos obrigatórios e não há omissões, extras ou condições indeterminadas na referência. Falso se há FN ou FP. Nos demais casos, nulo. |
 
 Denominador zero produz `null`. Se o agente não chama nada e há dois requisitos, a precisão é nula, recall e F1 são zero e Exact Match é falso. Se ele pede uma das duas, uma opcional e uma ferramenta inesperada, TP, FP e FN valem 1 cada. As três razões são 0,5.
 
-O campo `selectionSummary` agrega apenas cenários com Exact Match definido. `micro` soma TP, FP e FN antes de aplicar as fórmulas. `exactMatch` divide o número de correspondências exatas pelo número de cenários aplicáveis. Consulte `scenarios` e `applicable` para identificar exclusões. Casos sem evidência de uma condição ficam em `unresolved` e falham em `conditionalOperations`.
+### Denominadores da Sprint 9.2
+
+Em SC02, SC10 e SC22, a seleção usa a condição calculada sobre o estado inicial verificado e o relógio experimental. A verificação de efeitos usa a mesma regra. Só a evidência recebida pelo agente pode comprovar a coordenação. Se há estoque em SC02 e a consulta retorna uma lista vazia incorreta, solicitar apenas a consulta dá TP 1, FN 1 e recall 0,5. A resposta não fornece UUID válido para pedir o empréstimo. Se o estoque é zero, uma abstenção justificada exige que a consulta demonstre isso.
+
+Em cada diário de um tratamento, o relatório e o replay publicam `selectionSummary`.
+
+- `micro` soma todos os TP, FP e FN conhecidos antes de aplicar as fórmulas, mesmo quando Exact Match é nulo. `exactMatch` usa apenas os casos definidos. `coverage` divide `applicable` por `scenarios`, que conta registros do agente, inclusive falhas.
+- `agentCoverage` divide registros do agente pelas posições do plano daquele diário. Fica nula quando o plano não está disponível. Informe também as posições sem registro e os encerramentos incompletos a partir da exportação. Uma posição sem execução não produz uma seleção observada.
+- `unresolvedScenarios` e `unresolvedConditions` indicam indeterminação na referência. Cada ação indeterminada fica fora de TP, FP e FN. Para análise de sensibilidade, `sensitivity.allActive` considera todas obrigatórias e `allInactive` considera todas proibidas. São hipóteses para comparação, sem alterar o veredito. Sem estado inicial, testes unitários usam a evidência disponível como referência.
+- `conditions.unobserved` conta condições sem consulta comprobatória anterior à decisão. `conditions.coverage` divide condições observadas pelo total. Essa ausência de observação não reduz o número de requisitos estabelecidos pelo banco.
+- `coordinationOpportunities` mede os vínculos cumpridos sobre os exigidos, inclusive quando a ação foi omitida. Compare separadamente ordem e dados das tentativas realizadas. SC14 continua sendo o único caso de transferência explícita entre setores. Limite as conclusões intersetoriais a esse caso.
 
 ### Demais denominadores
 
@@ -97,6 +107,7 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 | `repetitions` | Cada solicitação. Há violação quando o mesmo nome e os mesmos argumentos reaparecem após sucesso. A chave ignora a ordem dos campos dos argumentos planos. Uma nova tentativa após falha não é redundante. |
 | `orderDependencies` | Cada vínculo temporal exigido por ação solicitada. A resposta precisa preceder a rodada da ação. |
 | `dataDependencies` | Cada vínculo de dados aplicável. O UUID precisa vir da consulta correta, com argumentos e resultado válidos. SC14 exige os títulos dos eventos na descrição. |
+| `coordinationOpportunities` | Cada etapa obrigatória com dependência ou condição. Exige resultado confirmado, sem escrita duplicada, ou abstenção comprovada. |
 | `conditionalOperations` | Cada condição declarada. A ação deve ser solicitada se ativa e omitida se inativa. Uma condição indeterminada não autoriza a operação. |
 | `queryIntegrity` | Cada tentativa de listagem com sucesso técnico, argumentos corretos e estado inicial fornecido. Compara o retorno com a referência. Sem tentativas aplicáveis a aprovação é nula. |
 | `queryResults` | Cada requisito de consulta obrigatório ou opcional usado. Exige pelo menos um retorno íntegro e compatível com os filtros. Apenas uma regra com `expectedEmpty` aceita uma lista vazia. |
@@ -106,7 +117,7 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 
 ### Equivalência e integridade na Sprint 9.1
 
-As coletas e os replays identificam o avaliador estrutural como `structural-v2` e o verificador de persistência como `effects-v2`. Para comparar coletas antigas e novas, use a mesma versão de avaliação sobre os JSONL originais. A execução de `replay` cria um arquivo separado. A exportação do diário original conserva as notas da coleta.
+As coletas e os replays identificam o avaliador estrutural como `structural-v3` e o verificador de persistência como `effects-v3`. Para comparar coletas antigas e novas, use a mesma versão de avaliação sobre os JSONL originais. A execução de `replay` cria um arquivo separado. A exportação do diário original conserva as notas da coleta.
 
 O avaliador aplica os padrões abaixo a cópias dos argumentos esperados e recebidos. Os argumentos brutos permanecem disponíveis no diário. Omissão e valor padrão explícito são equivalentes para a conclusão quando produzem os mesmos dados. A normalização não se aplica a filtros, PATCH, valores nulos ou campos extras.
 
@@ -238,7 +249,7 @@ As médias usam o número de tentativas do respectivo componente. A taxa de gera
 Use `run export` em cada JSONL de coleta ou julgamento. A exportação funciona sem serviços e gera arquivos privados com UUID ao lado do original.
 
 - `.json` inclui eventos completos, tabelas, `complete` e `torn` para uma última linha interrompida.
-- `.trials.csv` contém tentativas, custos, término e resultados. Falhas gerais podem gerar uma linha adicional sem cenário. Separe essas linhas ao calcular denominadores.
+- `.trials.csv` contém tentativas, custos, término, TP, FP, FN, taxas de seleção, condições, vínculos e contagens de coordenação. `rootRunId` e `order` identificam a posição original nas [retomadas](ISOLATION.md#retomada-manual). Falhas gerais podem gerar uma linha adicional sem cenário. Separe essas linhas ao calcular denominadores.
 - `.inferences.csv` detalha cada requisição do agente ou do juiz. `.calls.csv` detalha as solicitações MCP por ID e rodada. Tabelas vazias não geram CSV. Valores ausentes ficam em branco. O CSV protege textos iniciados por operadores de fórmula com apóstrofo. O JSON preserva o conteúdo original.
 
 Mantenha no relatório as contagens de `not_started`, `incomplete`, falhas, timeouts e julgamentos inválidos. `complete` indica fechamento do diário, sem implicar aprovação das tarefas. Uma interrupção abrupta durante o chat pode deixar apenas o início da tentativa. Diários antigos preservam os agregados disponíveis e não recebem inferências reconstruídas.

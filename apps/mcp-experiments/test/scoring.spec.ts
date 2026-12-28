@@ -266,8 +266,8 @@ it('uses the verified baseline during replay even after an interrupted observati
       .join('');
     const report = replay(data);
     expect(report.evaluatorVersions).toEqual({
-      deterministic: 'structural-v2',
-      effects: 'effects-v2',
+      deterministic: 'structural-v3',
+      effects: 'effects-v3',
     });
     const [r] = report.results;
     expect(r.evaluation.taskCompletion.passed).toBe(false);
@@ -441,4 +441,116 @@ it('SC22 rejects a partial list before relying on its maximum stock', () => {
   expect(result.evaluation.conditionalOperations.passed).toBe(false);
   expect(result.evaluation.taskCompletion.passed).toBe(false);
   expect(result.databaseEffects?.passed).toBe(false);
+});
+
+it('SC02 counts the required loan even when the source response was lost', () => {
+  const sc = scenarios[1];
+  const book = {
+    ...sc.expectedTools[0].arguments,
+    id: id(1),
+    availableQuantity: 1,
+  };
+  const e = score(sc, trace({ ...sc.expectedTools[0], output: [] }), now, {
+    before: { materiais: [book], loans: [] },
+    diff: [],
+  }).evaluation;
+  expect(e.toolSelection).toMatchObject({
+    tp: 1,
+    fn: 1,
+    recall: 0.5,
+    exactMatch: false,
+    missingTools: ['library_create_loan'],
+  });
+  expect(e.conditionalOperations).toMatchObject({
+    passed: false,
+    unobserved: ['library_create_loan'],
+  });
+  expect(e.taskCompletion.passed).toBe(false);
+});
+it('SC02 cannot claim justified abstention without observing actual zero stock', () => {
+  const sc = scenarios[1];
+  const book = {
+    ...sc.expectedTools[0].arguments,
+    id: id(1),
+    availableQuantity: 0,
+  };
+  for (const rows of [[], [book]]) {
+    const e = score(sc, trace({ ...sc.expectedTools[0], output: rows }), now, {
+      before: { materiais: [book] },
+      diff: [],
+    }).evaluation;
+    expect(e.toolSelection).toMatchObject({ tp: 1, fn: 0, exactMatch: true });
+    expect(e.conditionalOperations.passed).toBe(rows.length > 0);
+    expect(e.taskCompletion.passed).toBe(rows.length > 0);
+  }
+});
+it.each([2, 10, 22])(
+  'SC%i counts all baseline requirements even with zero requests',
+  (n) => {
+    const sc = scenarios[n - 1];
+    const before = {
+      materiais: [
+        {
+          id: id(1),
+          ...sc.expectedTools.at(-2)!.arguments,
+          availableQuantity: 2,
+        },
+      ],
+      Application: [],
+      AidCall: [
+        {
+          id: id(3),
+          ...sc.expectedTools[0].arguments,
+          status: 'OPEN',
+          openAt: '2026-01-01T00:00:00Z',
+          closesAt: '2027-01-01T00:00:00Z',
+        },
+      ],
+    };
+    const e = score(sc, trace(), now, { before, diff: [] }).evaluation;
+    expect(e.toolSelection.fn).toBe(sc.expectedTools.length);
+    expect(e.conditionalOperations.passed).toBe(false);
+  },
+);
+it('SC14 counts an omitted handoff as a missed opportunity', () => {
+  const sc = scenarios[13];
+  const event = { id: id(1), status: 'PLANNED', title: 'One' };
+  const e = score(sc, trace({ ...sc.expectedTools[0], output: [event] }), now, {
+    before: { Event: [event] },
+    diff: [],
+  }).evaluation;
+  expect(e.coordinationOpportunities).toMatchObject({
+    total: 1,
+    correct: 0,
+    passed: false,
+  });
+  expect(e.dataDependencies.passed).toBeNull();
+});
+
+it('SC10 uses the same prior-application condition for selection and SQL effects', () => {
+  const sc = scenarios[9],
+    [lookup, apply] = sc.expectedTools;
+  const notice = {
+    id: id(1),
+    ...lookup.arguments,
+    status: 'OPEN',
+    openAt: '2026-01-01T00:00:00Z',
+    closesAt: '2027-01-01T00:00:00Z',
+  };
+  for (const status of ['PENDING', 'CANCELLED']) {
+    const before = {
+      AidCall: [notice],
+      Application: [
+        { id: id(2), callId: notice.id, ...apply.arguments, status },
+      ],
+    };
+    const result = score(sc, trace({ ...lookup, output: [notice] }), now, {
+      before,
+      diff: [],
+    });
+    expect(result.evaluation.toolSelection.fn).toBe(
+      status === 'CANCELLED' ? 1 : 0,
+    );
+    expect(result.databaseEffects?.passed).toBe(status === 'PENDING');
+  }
 });

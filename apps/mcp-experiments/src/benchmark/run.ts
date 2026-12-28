@@ -45,6 +45,7 @@ export async function isolatedRun<T>(
     }>,
   ) => Promise<T>,
   trial?: Trial,
+  expectedDigest?: string,
 ) {
   const scenarioId = scenario.id;
   const { before, resetMs, digest } = await restore(
@@ -53,6 +54,8 @@ export async function isolatedRun<T>(
     scenarioId,
     trial,
   );
+  if (expectedDigest && digest !== expectedDigest)
+    throw new Error('Resume dataset mismatch');
   let uncertain = false;
   let observationMs = 0;
   let agentMs = 0;

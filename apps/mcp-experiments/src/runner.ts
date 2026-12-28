@@ -68,6 +68,7 @@ export async function executeScenario(
       policy,
       toolCalls,
       error: executionError,
+      rejectedResponse: raw.rejectedResponse,
     },
 
     evaluation: {

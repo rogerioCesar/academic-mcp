@@ -14,6 +14,8 @@ for the MCP and Ollama settings. The standalone `--` passes options through npm.
 | `npm --prefix apps/mcp-experiments run benchmark -- --no-judge` | Run the full suite without the semantic judge. |
 | `npm --prefix apps/mcp-experiments run benchmark` | Run the full suite in the original order with deterministic checks. |
 
+To continue a closed, failed collection after checking the stack, follow the [manual resume procedure](ISOLATION.md#retomada-manual). Use `npm --prefix apps/mcp-experiments run benchmark -- --resume results/UUID.jsonl` alone. This resets the databases for each pending trial and never retries a started trial.
+
 Run the [independent semantic judge](BENCHMARK.md#julgamento-independente) separately on an agent JSONL. The benchmark always defers judgment. The legacy `--no-judge` flag remains accepted.
 
 Use one exact [scenario ID](src/scenarios/scenarios.ts). Missing, unknown or
@@ -38,7 +40,7 @@ Configure the agent in `apps/mcp-experiments/.env` or export variables before st
 
 | Variable | Default | Scope |
 | --- | --- | --- |
-| `AGENT_ERROR_POLICY` | `fail-fast` | Stop at the first tool error. Use `recover` to allow a new model decision after an unknown tool or a failed read. |
+| `AGENT_ERROR_POLICY` | `fail-fast` | Stop at the first tool error. Use `recover` to allow a new model decision after an unknown tool, locally rejected arguments or a failed read. |
 | `AGENT_MAX_ROUNDS` | `10` | Model turns, including the final response. |
 | `AGENT_MAX_CALLS` | `100` | Tool requests per scenario across all rounds. Excess requests are recorded and blocked. At the exact limit the model may still return a final answer. |
 | `AGENT_TIMEOUT_MS` | `1800000` | Elapsed time across all Ollama agent requests and MCP calls in one scenario. Discovery, the separate judge and report writing are outside this budget. |
@@ -50,14 +52,16 @@ AGENT_ERROR_POLICY=recover AGENT_MAX_ROUNDS=5 AGENT_MAX_CALLS=8 AGENT_TIMEOUT_MS
   npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7 --no-judge
 ```
 
-A tool failure interrupts the remaining batch. Recovery gives the model the error and the skipped requests in its next turn. The client never resends a batch automatically. Only an explicit MCP `readOnlyHint: true` permits recovery after an attempted tool fails. A failed operation with possible side effects ends the scenario with `writeOutcomeUnknown: true`. Cancellation cannot establish whether the server committed a change. Check the database before manually repeating the operation.
+A tool failure interrupts the remaining batch. Recovery gives the model the error and the skipped requests in its next turn. The client never resends a batch automatically. Only an explicit MCP `readOnlyHint: true` permits recovery after an attempted tool fails. A failed operation with possible side effects ends the scenario with `writeOutcomeUnknown: true`. Cancellation cannot establish whether the server committed a change. Check the database and wait for pending writes to settle before resuming the remaining trials.
+
+The client checks write arguments locally against the published JSON Schema and forwards the original arguments unchanged. An `invalid_arguments` rejection is blocked before dispatch. An unreadable schema stops the scenario with `invalid_schema`. Validation rules not expressed in the schema may still fail remotely. A remote error message alone cannot prove that a write had no effect.
 
 ### Reading a scenario report
 
 - `execution.toolCalls` lists all requests in order with a UUID, one-based round, name, arguments, status and any result, duration or error. Join the UUID to `chatHistory[].callIds` on assistant messages, `chatHistory[].callId` on tool messages and `metrics.tools.executions[].id` on attempted calls. Local IDs and the oracle stay outside the agent prompt.
 - `callsRequested = callsAttempted + callsBlocked + callsNotAttempted`. Blocked calls were explicitly refused. A skipped batch tail is recorded as `not_attempted`.
 - `callsAttempted = callsSucceeded + callsFailed`. Only actual MCP attempts contribute to tool latency. A later recovery preserves the failed attempt and its error.
-- `execution.stopReason` distinguishes `final_response`, `round_limit`, `call_limit`, `timeout`, `model_length_limit`, `model_error`, `unknown_tool`, `tool_error` and `write_outcome_unknown`. Timeout takes precedence when a write times out. Truncated turns never dispatch tools.
+- `execution.stopReason` distinguishes `final_response`, `round_limit`, `call_limit`, `timeout`, `model_length_limit`, `model_incomplete`, `model_invalid`, `model_error`, `invalid_arguments`, `invalid_schema`, `unknown_tool`, `tool_error` and `write_outcome_unknown`. Timeout takes precedence when a write times out. Every non-streaming turn must have `done: true`, `done_reason: "stop"`, an assistant message with string content and either valid calls or nonblank text. One malformed request blocks the entire turn. The journal stores the original `raw.rejectedResponse`, an invalid inference and blocked traces for identifiable requests. Malformed entries remain in the raw payload only.
 - `execution.loopCompleted` and the compatibility field `execution.completed` are true only for a normal final response.
 - Keep reports private. They contain raw arguments, model messages, MCP payloads and errors.
 

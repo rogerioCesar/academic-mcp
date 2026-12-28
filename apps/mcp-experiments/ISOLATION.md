@@ -73,6 +73,20 @@ O executor confere endereço, papel, nomes, marcador, tratamento e referência U
 
 As funções dos seeds fornecem UUIDs estáveis. Datas iniciais de auditoria são normalizadas, as datas de negócio seguem a referência e a ordenação usa o ID para desempatar. Novos UUIDs e datas técnicas de gravação podem variar. O executor compara todas as linhas antes e depois, valida as inclusões esperadas com argumentos, retornos MCP, condições, estoque e datas. Registra também escritas inesperadas confirmadas pelo MCP. As diferenças representam o efeito líquido nas dez tabelas. Alterações externas transitórias revertidas entre leituras podem escapar.
 
+## Retomada manual
+
+Use apenas após o encerramento com `failure` de uma coleta que já iniciou uma posição e ainda tem posições pendentes. Se uma escrita ficou incerta, aguarde o fim das requisições e confira a pilha e o estado persistido antes de autorizar outra restauração. O comando abaixo volta a executar o agente e substitui os dados dos quatro bancos experimentais. Na raiz do projeto, troque UUID pelo identificador do diário que falhou.
+
+```bash
+npm --prefix apps/mcp-experiments run benchmark -- --resume results/UUID.jsonl
+```
+
+- Use a opção sozinha. O executor reconstrói o plano pela semente, confere os cenários e retoma somente as posições sem `reset_started`. Se a segunda de três repetições falhou, só a terceira será executada. A segunda permanece registrada como falha, mesmo que tenha parado durante a restauração.
+- O executor compara configuração, commit, indicador de alterações locais, hardware, modelo, digest, versão do Ollama, catálogo e avaliadores. Use uma revisão limpa para coleta científica. Dois diretórios modificados podem compartilhar o mesmo indicador `dirty`. Cada posição recebe um novo reset e, havendo digest anterior, ele precisa coincidir antes da inferência.
+- O original permanece intacto. O novo diário registra `resumedFrom` com UUID anterior, UUID raiz, SHA-256 do diário anterior e versão de dados quando disponível. Uma reserva exclusiva `results/UUID.resume` identifica o novo diário e impede retomar duas vezes o mesmo pai nesse diretório. Preserve o marcador e os diários juntos. Se houver nova falha, use o último diário elegível.
+- Diários misturados, truncados, sem plano compatível, já concluídos ou sem posições pendentes são recusados. Se o processo cair antes de registrar a primeira posição da retomada, preserve a reserva e investigue manualmente. Não há retomada automática.
+- Analise os arquivos em conjunto por `rootRunId` e `order`. Para cada posição, substitua apenas o marcador `not_started` do pai pelo registro do filho. Conserve todas as falhas. Os resumos de cada arquivo abrangem somente seu próprio plano.
+
 ## Diário e replay sem serviços
 
 Cada execução cria um UUID e um JSONL privado em `apps/mcp-experiments/results/`. Cada linha completa é sincronizada em disco. O cabeçalho registra configuração e ferramentas. O evento `reset_verified` contém o estado inicial e seu SHA-256. `resetMs` inclui validação e restauração e fica fora da latência de inferência. O evento `agent` grava cenário, gabarito e retorno bruto antes da comparação e do juiz. Apenas o prompt e as ferramentas seguem para o agente. `observed` guarda as diferenças e `result` a avaliação. O JSON consolidado é produzido ao fim do lote. Preserve os diários em armazenamento privado, pois contêm dados, perguntas e respostas.

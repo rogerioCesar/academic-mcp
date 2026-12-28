@@ -20,7 +20,7 @@ function milliseconds(ns?: number) {
 export function inference(
   round: number,
   latencyMs: number,
-  status: 'success' | 'timeout' | 'error',
+  status: 'success' | 'invalid' | 'timeout' | 'error',
   response?: ResponseStats,
 ) {
   return {
@@ -28,7 +28,11 @@ export function inference(
     latencyMs,
     status,
     doneReason:
-      response?.done_reason || (status === 'success' ? 'unknown' : status),
+      typeof response?.done_reason === 'string' && response.done_reason
+        ? response.done_reason
+        : status === 'success'
+          ? 'unknown'
+          : status,
     inputTokens: numberOrNull(response?.prompt_eval_count),
     outputTokens: numberOrNull(response?.eval_count),
     loadMs: milliseconds(response?.load_duration),

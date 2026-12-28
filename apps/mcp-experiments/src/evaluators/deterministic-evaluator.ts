@@ -11,7 +11,12 @@ import {
 import type { Snapshot } from '../benchmark/session.js';
 import { queryIssues } from './queries.js';
 import { evidence, precedes, type Call, type Evidence } from './evidence.js';
-import { binding, includesTitles, targets } from './dependencies.js';
+import {
+  binding,
+  includesTitles,
+  targets,
+  referenceTargets,
+} from './dependencies.js';
 import { Dimension, selection } from './selection.js';
 
 function evaluatePath(
@@ -19,12 +24,15 @@ function evaluatePath(
   trace: Evidence[],
   now: number,
   problems?: Map<number, string>,
+  before?: Snapshot,
 ) {
   const required: string[] = [],
     missing: string[] = [],
     optional: string[] = [],
     alternatives: string[] = [],
-    unresolved: string[] = [];
+    unresolved: string[] = [],
+    unresolvedRequested: string[] = [],
+    unobserved: string[] = [];
   const unexpected = new Set(trace.map((e) => e.call.name));
   // Keep temporal evidence separate from evidence that the data was correct.
   const observed = new Map<string, Evidence[]>();
@@ -36,6 +44,7 @@ function evaluatePath(
     order = new Dimension(),
     data = new Dimension(),
     conditions = new Dimension(),
+    opportunities = new Dimension(),
     completion = new Dimension();
   const repetitions = new Dimension();
   const previous = new Set<string>();
@@ -64,25 +73,40 @@ function evaluatePath(
     const from = binding(tool);
     const sources = from ? proof.get(from.tool) : undefined;
     const source = requests.length
-      ? (sources?.findLast((p) => precedes(p, requests[0])) ?? sources?.at(-1))
+      ? sources?.findLast((p) => precedes(p, requests[0]))
       : sources?.at(-1);
-    const eligible = when ? targets(tool, source, now) : undefined;
+    const eligible = when ? targets(tool, source?.output, now) : undefined;
     const used = requests.length > 0;
     if (when) {
-      if (!eligible) unresolved.push(name);
-      const active = Boolean(eligible?.length);
+      const expected = before
+        ? referenceTargets(tool, rules, before, now)
+        : eligible;
+      if (!expected) {
+        unresolved.push(name);
+        if (used) unresolvedRequested.push(name);
+      }
+      if (!eligible) unobserved.push(name);
+      const active = Boolean(expected?.length);
+      const witnessed =
+        !!expected && !!eligible && Boolean(eligible.length) === active;
       conditions.check(
-        !!eligible && used === active,
+        witnessed && used === active,
         name +
-          (!eligible
+          (!witnessed
             ? ': unknown condition'
             : active
               ? ': required'
               : ': forbidden'),
       );
-      if (!eligible || !active) {
+      if (!active) {
+        if (!expected)
+          for (const variant of variants) unexpected.delete(variant.name);
+        opportunities.check(
+          witnessed && !used,
+          name + ': unverified abstention',
+        );
         completion.check(
-          !!eligible && !used,
+          witnessed && !used,
           name + ': conditional action unresolved or forbidden',
         );
         if (used && from) {
@@ -127,7 +151,7 @@ function evaluatePath(
       let linked = true;
       if (from) {
         const prior = proof.get(from.tool)?.findLast((p) => precedes(p, e));
-        const ids = targets(tool, prior, now);
+        const ids = targets(tool, prior?.output, now);
         linked = data.check(
           Boolean(ids?.includes(call.arguments[from.field] as string)),
           issue + ': unverified ' + from.field,
@@ -178,8 +202,11 @@ function evaluatePath(
       const duplicateWrite =
         /_create_|_submit_/.test(name) &&
         requests.filter((e) => e.success).length > 1;
+      const fulfilled = successes.length > 0 && !duplicateWrite;
+      if (dependencies.size || when)
+        opportunities.check(fulfilled, name + ': missing coordinated result');
       completion.check(
-        successes.length > 0 && !duplicateWrite,
+        fulfilled,
         name +
           (duplicateWrite ? ': multiple mutations' : ': no confirmed result'),
       );
@@ -193,6 +220,7 @@ function evaluatePath(
     optional,
     [...new Set(alternatives)],
     unresolved,
+    unresolvedRequested,
   );
   const coordination = [order, data, conditions].filter((d) => d.total > 0);
   return {
@@ -203,7 +231,8 @@ function evaluatePath(
     repetitions: repetitions.result(),
     orderDependencies: order.result(),
     dataDependencies: data.result(),
-    conditionalOperations: conditions.result(),
+    conditionalOperations: { ...conditions.result(), unobserved },
+    coordinationOpportunities: opportunities.result(),
     coordination: {
       passed: coordination.length
         ? !coordination.some((d) => d.issues.length)
@@ -239,7 +268,7 @@ export function evaluateScenario(
   const paths = [expectedTools, ...alternativePaths].map(
     (rules, pathIndex) => ({
       pathIndex,
-      ...evaluatePath(rules, trace, timestamp(referenceTime), problems),
+      ...evaluatePath(rules, trace, timestamp(referenceTime), problems, before),
     }),
   );
   // Choose one whole route by selection, then argument errors. No mixing successful substeps.

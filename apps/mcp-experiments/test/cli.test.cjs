@@ -143,3 +143,188 @@ test('catalog drift aborts before the first reset and leaves evidence',async t=>
  assert.equal(reset.mock.callCount(),0);
  assert.deepEqual(rows.slice(-2).map(r=>r.type),['tools','failure']);
 });
+
+async function interrupted(t) {
+  const state = setup(t);
+  state.chat.mock.mockImplementationOnce(async () => ({
+    toolCalls: [
+      {
+        id: 'failed',
+        name: 'write',
+        arguments: {},
+        status: 'failed',
+        writeOutcomeUnknown: true,
+      },
+    ],
+    history: [],
+    metrics: { tools: { executions: [] } },
+    stopReason: 'write_outcome_unknown',
+  }));
+  await assert.rejects(
+    main(['--scenario', 'sc-7', '--repetitions', '3', '--order-seed', '123']),
+    /Uncertain write/,
+  );
+  const runId = crypto.randomUUID();
+  const events = state.rows
+    .splice(0)
+    .map((row) => ({ ...row, runId, version: 1 }));
+  const text = events.map((row) => JSON.stringify(row) + '\n').join('');
+  t.mock.method(fs, 'readFile', async () => text);
+  const claim = t.mock.method(
+    require('../dist/src/benchmark/resume.js'),
+    'claimResume',
+    async () => {},
+  );
+  return { ...state, claim, runId, events, text };
+}
+
+test('resume restores only the pending suffix and preserves repetition and parent', async (t) => {
+  const { claim, runId, reset, chat, rows, reports } = await interrupted(t);
+  await main(['--resume', 'failed.jsonl']);
+  assert.equal(claim.mock.callCount(), 1);
+  assert.equal(claim.mock.calls[0].arguments[1], runId);
+  assert.equal(chat.mock.callCount(), 3);
+  assert.equal(reset.mock.callCount(), 3);
+  assert.equal(rows[0].resumedFrom.runId, runId);
+  assert.equal(rows[0].orderSeed, 123);
+  assert.deepEqual(
+    rows
+      .filter((e) => e.type === 'reset_started')
+      .map((e) => [e.order, e.repetition]),
+    [
+      [2, 2],
+      [3, 3],
+    ],
+  );
+  assert.equal(reports[0].selectionSummary.scenarios, 2);
+});
+test('resume rejects malformed, mixed, uncommitted, reordered or finished plans', async (t) => {
+  const { events, text } = await interrupted(t);
+  const { resumePlan } = require('../dist/src/benchmark/resume.js');
+  assert.throws(() => resumePlan(text.trimEnd()), /Incomplete/);
+  for (const mutate of [
+    (rows) => (rows.at(-1).type = 'complete'),
+    (rows) => (rows[3].runId = crypto.randomUUID()),
+    (rows) => (rows[0].plan[1].scenarioVersion = 'incompatible'),
+    (rows) => rows[0].plan.reverse(),
+    (rows) => (rows[3].order = 2),
+    (rows) => (rows[4].before = {}),
+    (rows) => (rows[5].scenario.prompt = 'different'),
+    (rows) => rows.splice(3, 1),
+    (rows) => rows[0].plan.splice(1),
+  ]) {
+    const copy = structuredClone(events);
+    mutate(copy);
+    assert.throws(() =>
+      resumePlan(copy.map((row) => JSON.stringify(row) + '\n').join('')),
+    );
+  }
+});
+test('resume rejects changed parameters or model before reset and changed data before inference', async (t) => {
+  const { reset, chat, claim } = await interrupted(t);
+  await assert.rejects(
+    main(['--resume', 'a', '--repetitions', '4']),
+    /separately/,
+  );
+  process.env.DESCRIPTION_TYPE = 'moderate';
+  await assert.rejects(main(['--resume', 'a']), /configuration mismatch/);
+  process.env.DESCRIPTION_TYPE = 'concise';
+  require('../dist/src/benchmark/provenance.js').modelIdentity.mock.mockImplementationOnce(
+    async () => ({ modelDigest: 'other' }),
+  );
+  await assert.rejects(main(['--resume', 'a']), /identity mismatch/);
+  assert.equal(reset.mock.callCount(), 1);
+  assert.equal(claim.mock.callCount(), 0);
+  reset.mock.mockImplementationOnce(async () => ({}));
+  await assert.rejects(main(['--resume', 'a']), /dataset mismatch/);
+  assert.equal(chat.mock.callCount(), 1);
+});
+
+test('a locally blocked write does not censor the next trial and JSON, replay and CSV agree', async (t) => {
+  const { rows, chat, reports, reset } = setup(t);
+  chat.mock.mockImplementationOnce(async () => ({
+    stopReason: 'invalid_arguments',
+    toolCalls: [
+      {
+        id: 'blocked',
+        name: 'neabi_create_event',
+        arguments: { status: 'BAD' },
+        status: 'blocked',
+      },
+    ],
+    history: [],
+    metrics: { tools: { executions: [], callsAttempted: 0, callsBlocked: 1 } },
+  }));
+  await main(['--scenario', 'sc-8', '--repetitions', '2']);
+  const text = rows
+    .map((row) => JSON.stringify({ ...row, runId: 'test', version: 1 }) + '\n')
+    .join('');
+  const replay = require('../dist/src/replay.js').replay(text);
+  const { trials } = require('../dist/src/export.js').exportJournal(text);
+  assert.equal(reset.mock.callCount(), 2);
+  assert.deepEqual(replay.selectionSummary, reports[0].selectionSummary);
+  assert.equal(replay.selectionSummary.agentCoverage, 1);
+  assert.equal(trials[0].status, 'invalid_arguments');
+  assert.equal(trials[0].callsBlocked, 1);
+  assert.equal(trials[0].taskPassed, false);
+  for (const [index, row] of trials.entries()) {
+    const scoring = replay.results[index].evaluation;
+    for (const field of [
+      'tp',
+      'fp',
+      'fn',
+      'precision',
+      'recall',
+      'f1',
+      'exactMatch',
+    ])
+      assert.equal(row[field], scoring.toolSelection[field]);
+    assert.equal(
+      row.coordinationTotal,
+      scoring.coordinationOpportunities.total,
+    );
+  }
+});
+
+test('a second interruption preserves the shuffled suffix, previous failures and original data digest', async (t) => {
+  const { rows, reset, chat } = setup(t);
+  const closeJournal = () => {
+    const runId = crypto.randomUUID();
+    const events = rows.splice(0);
+    const text = events
+      .map((row) => JSON.stringify({ ...row, runId, version: 1 }) + '\n')
+      .join('');
+    return { start: events[0], runId, text };
+  };
+  const stop = async () => {
+    throw new Error('reset failed');
+  };
+  reset.mock.mockImplementationOnce(stop, 1);
+  await assert.rejects(
+    main(['--repetitions', '2', '--order-seed', '123']),
+    /reset failed/,
+  );
+  const first = closeJournal();
+  const read = t.mock.method(fs, 'readFile', async () => first.text);
+  t.mock.method(
+    require('../dist/src/benchmark/resume.js'),
+    'claimResume',
+    async () => {},
+  );
+  reset.mock.mockImplementationOnce(stop);
+  await assert.rejects(main(['--resume', 'first.jsonl']), /reset failed/);
+  const second = closeJournal();
+  assert.deepEqual(second.start.plan, first.start.plan.slice(2));
+  read.mock.mockImplementation(async () => second.text);
+  await main(['--resume', 'second.jsonl']);
+  assert.deepEqual(rows[0].plan, first.start.plan.slice(3));
+  assert.equal(rows[0].resumedFrom.runId, second.runId);
+  assert.equal(rows[0].resumedFrom.rootRunId, first.runId);
+  assert.ok(rows[0].resumedFrom.datasetVersion);
+  assert.equal(
+    rows[0].resumedFrom.datasetVersion,
+    second.start.resumedFrom.datasetVersion,
+  );
+  assert.equal(chat.mock.callCount(), first.start.plan.length - 2);
+  assert.equal(reset.mock.callCount(), first.start.plan.length);
+});

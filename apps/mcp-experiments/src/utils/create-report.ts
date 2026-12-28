@@ -1,4 +1,4 @@
-import { aggregateSelection } from '../evaluators/selection.js';
+import { summarizeEvaluations } from '../evaluators/selection.js';
 import { benchmarkReference } from '../scenarios/reference.js';
 import { mkdir, writeFile } from 'fs/promises';
 import type { executeScenario } from '../runner.js';
@@ -11,7 +11,7 @@ export async function createReport(
     descriptionType: string;
     judgeEnabled: boolean;
     runId?: string;
-    provenance?: object;
+    provenance?: Record<string, unknown> & { plan?: unknown[] };
     measuredMs?: number;
   },
 ) {
@@ -33,10 +33,9 @@ export async function createReport(
         descriptionType: options.descriptionType,
         model: options.model,
         ...(!options.judgeEnabled && { judgeEnabled: false }),
-        selectionSummary: aggregateSelection(
-          results.map(
-            (r) => r.evaluation.deterministicEvaluation.toolSelection,
-          ),
+        selectionSummary: summarizeEvaluations(
+          results.map((r) => r.evaluation.deterministicEvaluation),
+          options.provenance?.plan?.length,
         ),
         results,
       },

@@ -225,3 +225,25 @@ it('keeps judge costs and invalid judgments separate from agent metrics', () => 
   expect(out.trials[0].agentMs).toBeUndefined();
   expect(out.inferences[0].phase).toBe('judge');
 });
+
+it('claims a failed journal only once in the results directory', async () => {
+  const { claimResume } = await import('../src/benchmark/resume.js');
+  const { mkdtemp, readFile, unlink, rmdir } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'academic-resume-'));
+  const parent = crypto.randomUUID();
+  const marker = join(dir, parent + '.resume');
+  const runId = crypto.randomUUID();
+  const journal = { path: join(dir, runId + '.jsonl'), runId } as Journal;
+  try {
+    await claimResume(journal, parent);
+    await expect(
+      claimResume({ ...journal, runId: crypto.randomUUID() }, parent),
+    ).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(JSON.parse(await readFile(marker, 'utf8'))).toEqual({ runId });
+  } finally {
+    await unlink(marker);
+    await rmdir(dir);
+  }
+});

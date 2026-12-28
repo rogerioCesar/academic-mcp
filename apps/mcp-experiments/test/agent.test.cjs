@@ -6,10 +6,16 @@ const { executeScenario } = require('../dist/src/runner.js');
 
 const tools = [
   { name: 'read', annotations: { readOnlyHint: true } },
-  { name: 'write', annotations: { readOnlyHint: false } },
-  { name: 'unspecified' },
+  {
+    name: 'write',
+    inputSchema: { type: 'object' },
+    annotations: { readOnlyHint: false },
+  },
+  { name: 'unspecified', inputSchema: { type: 'object' } },
 ];
 const response = (...names) => ({
+  done: true,
+  done_reason: 'stop',
   message: {
     role: 'assistant',
     content: names.length ? '' : 'Done',
@@ -373,4 +379,147 @@ test('retains the failed inference and derives request totals without inventing 
   assert.equal(metrics.inferences[1].inputTokens, null);
   assert.equal(metrics.latency.totalInferenceMs, metrics.inferences.reduce((sum,i)=>sum+i.latencyMs,0));
   assert.equal(chat.mock.calls[0].arguments[0].options.seed, Number(process.env.OLLAMA_SEED ?? 42));
+});
+
+test('a non-final envelope never dispatches, including a partial write', async (t) => {
+  const cases = [
+    { ...response('write'), done: false },
+    { ...response(), done: false },
+    { ...response('write'), done: undefined },
+    { ...response('write'), done_reason: 'cancelled' },
+  ];
+  for (const answer of cases) {
+    const { run, callTool } = setup(t, [answer], [ok]);
+    const result = await run();
+    assert.equal(callTool.mock.callCount(), 0);
+    assert.equal(result.loopCompleted, false);
+    assert.equal(result.stopReason, 'model_incomplete');
+    assert.deepEqual(result.rejectedResponse, answer);
+    assert.equal(result.metrics.inferences[0].status, 'invalid');
+    check(
+      result,
+      answer.message.tool_calls.map(() => 'blocked'),
+    );
+  }
+});
+
+test('one malformed call invalidates the entire turn before any write', async (t) => {
+  const malformed = response('write', 'write');
+  malformed.message.tool_calls[1].function.arguments = [];
+  const { run, callTool } = setup(t, [malformed], [ok, ok]);
+  const result = await run();
+  assert.equal(callTool.mock.callCount(), 0);
+  assert.equal(result.stopReason, 'model_invalid');
+  assert.deepEqual(result.rejectedResponse, malformed);
+  check(result, ['blocked']);
+});
+
+test('unexpected roles, malformed envelopes and empty answers are not normal stops', async (t) => {
+  const answers = [
+    null,
+    {},
+    { ...response(), message: { role: 'user', content: 'Done' } },
+    { ...response(), message: { role: 'assistant', content: '  ' } },
+    {
+      ...response(),
+      message: { role: 'assistant', content: 'Done', tool_calls: 'invalid' },
+    },
+  ];
+  const { run, callTool } = setup(t, [...answers]);
+  for (const answer of answers) {
+    const result = await run();
+    assert.equal(result.stopReason, 'model_invalid');
+    assert.equal(result.loopCompleted, false);
+    assert.deepEqual(result.rejectedResponse, answer);
+  }
+  assert.equal(callTool.mock.callCount(), 0);
+});
+
+const contract = {
+  name: 'write',
+  annotations: { readOnlyHint: false },
+  inputSchema: {
+    type: 'object',
+    properties: { x: { type: 'integer', enum: [2] } },
+    required: ['x'],
+    additionalProperties: false,
+  },
+};
+
+test('a local schema rejection is blocked, never attempted or uncertain', async (t) => {
+  const { agent, callTool } = setup(t, [response('write', 'write')], [ok, ok]);
+  const result = await agent.chat('test', [contract]);
+  check(result, ['blocked', 'not_attempted']);
+  assert.equal(result.stopReason, 'invalid_arguments');
+  assert.equal(result.toolCalls[0].error.reason, 'invalid_arguments');
+  assert.equal(result.toolCalls[0].writeOutcomeUnknown, undefined);
+  assert.equal(callTool.mock.callCount(), 0);
+});
+
+test('only a new model decision can correct a rejected write, and a remote error remains uncertain', async (t) => {
+  process.env.AGENT_ERROR_POLICY = 'recover';
+  const fixed = response('write');
+  fixed.message.tool_calls[0].function.arguments.x = 2;
+  const { agent, callTool, chat } = setup(
+    t,
+    [response('write'), fixed, response()],
+    [failure],
+  );
+  const result = await agent.chat('test', [contract]);
+  check(result, ['blocked', 'failed']);
+  assert.equal(callTool.mock.callCount(), 1);
+  assert.deepEqual(callTool.mock.calls[0].arguments[1], { x: 2 });
+  assert.equal(chat.mock.callCount(), 2);
+  assert.equal(result.stopReason, 'write_outcome_unknown');
+  assert.equal(result.toolCalls[1].writeOutcomeUnknown, true);
+});
+
+test('SC08 rejects an invalid status locally without injecting a default into a valid request', async (t) => {
+  const name = 'neabi_create_event';
+  const event = {
+    name,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['PLANNED', 'PENDING'],
+          default: 'PLANNED',
+        },
+        title: { type: 'string', minLength: 3 },
+      },
+      required: ['title'],
+    },
+  };
+  const turn = (status) => {
+    const r = response(name);
+    r.message.tool_calls[0].function.arguments = status
+      ? { title: 'Event', status }
+      : { title: 'Event' };
+    return r;
+  };
+  const { agent, callTool } = setup(
+    t,
+    [turn('INVALID'), turn(), response()],
+    [ok],
+  );
+  const invalid = await agent.chat('test', [event]);
+  assert.equal(invalid.stopReason, 'invalid_arguments');
+  assert.equal(callTool.mock.callCount(), 0);
+  const valid = await agent.chat('test', [event]);
+  assert.equal(valid.stopReason, 'final_response');
+  assert.deepEqual(callTool.mock.calls[0].arguments[1], { title: 'Event' });
+});
+
+test('missing write schema prevents transport and a malformed remote response stays uncertain', async (t) => {
+  const { agent, callTool } = setup(
+    t,
+    [response('write'), response('write')],
+    [{}],
+  );
+  const invalid = await agent.chat('test', [{ name: 'write' }]);
+  assert.equal(invalid.stopReason, 'invalid_schema');
+  const uncertain = await agent.chat('test', tools);
+  assert.equal(callTool.mock.callCount(), 1);
+  assert.equal(uncertain.stopReason, 'write_outcome_unknown');
 });

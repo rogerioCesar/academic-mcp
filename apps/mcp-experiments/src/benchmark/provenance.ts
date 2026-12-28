@@ -8,8 +8,8 @@ import manifest from './manifest.json';
 import type { catalog } from './catalog.js';
 
 export const scoringVersions = {
-  deterministic: 'structural-v2',
-  effects: 'effects-v2',
+  deterministic: 'structural-v3',
+  effects: 'effects-v3',
 } as const;
 
 export function verifyCatalog(

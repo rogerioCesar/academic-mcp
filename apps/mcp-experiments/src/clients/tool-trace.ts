@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Tool } from '@modelcontextprotocol/client';
 import type { ToolCall } from 'ollama';
 import type { CallTrace, StopReason, TraceMessage } from '../types/agent.js';
@@ -45,19 +46,61 @@ export function summarize(calls: CallTrace[]): ToolsMetrics {
   };
 }
 
+const schemas = new WeakMap<Tool, z.ZodType>();
+
+function checkWrite(tool: Tool, call: CallTrace): CallTrace['error'] {
+  if (tool.annotations?.readOnlyHint === true) return;
+  try {
+    let schema = schemas.get(tool);
+    if (!schema) {
+      schema = z.fromJSONSchema(
+        tool.inputSchema as z.core.JSONSchema.JSONSchema,
+      );
+      schemas.set(tool, schema);
+    }
+    // Validate without forwarding parsed data, defaults or coercions.
+    const result = schema.safeParse(call.arguments);
+    if (!result.success)
+      return {
+        reason: 'invalid_arguments',
+        message: result.error.issues
+          .map((i) => i.path.join('.') + ': ' + i.message)
+          .join(', '),
+      };
+  } catch {
+    return {
+      reason: 'invalid_schema',
+      message: 'Cannot validate MCP input schema',
+    };
+  }
+}
+
 async function attempt(
   call: CallTrace,
   tool: Tool,
   client: McpClient,
   deadline: Deadline,
 ) {
+  const rejection = checkWrite(tool, call);
+  if (rejection) {
+    call.status = 'blocked';
+    call.error = rejection;
+    return;
+  }
+  let dispatched = false;
   const start = performance.now();
   try {
-    const result = await deadline.run(() =>
-      client.callTool(call.name, call.arguments, deadline.signal),
-    );
+    const result = await deadline.run(() => {
+      dispatched = true;
+      return client.callTool(call.name, call.arguments, deadline.signal);
+    });
     call.durationMs = performance.now() - start;
     call.result = result;
+    if (
+      !Array.isArray(result.content) ||
+      (result.isError !== undefined && typeof result.isError !== 'boolean')
+    )
+      throw new Error('Invalid MCP tool response');
     if (result.isError) {
       call.error = {
         reason: 'mcp_error',
@@ -69,6 +112,13 @@ async function attempt(
       };
     }
   } catch (error) {
+    if (!dispatched) {
+      call.error = {
+        reason: 'timeout',
+        message: 'Agent time limit exceeded before dispatch',
+      };
+      return;
+    }
     call.durationMs ??= performance.now() - start;
     call.error = {
       reason: deadline.signal.aborted ? 'timeout' : 'transport_error',
@@ -87,7 +137,9 @@ function failureReason(
 ): StopReason | undefined {
   if (call.error?.reason === 'timeout') return 'timeout';
   if (call.writeOutcomeUnknown) return 'write_outcome_unknown';
+  if (call.error?.reason === 'invalid_schema') return 'invalid_schema';
   if (policy.errorPolicy === 'recover') return;
+  if (call.error?.reason === 'invalid_arguments') return 'invalid_arguments';
   return call.status === 'blocked' ? 'unknown_tool' : 'tool_error';
 }
 

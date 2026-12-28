@@ -58,6 +58,8 @@ export function exportJournal(text: string) {
     measuredBatchMs: events.at(-1)?.measuredMs,
     runId: first.runId,
     sourceRunId: first.sourceRunId,
+    resumedFrom: first.resumedFrom?.runId,
+    rootRunId: first.resumedFrom?.rootRunId ?? first.runId,
     phase: judge ? 'judge' : 'agent',
     commit: first.commit,
     dirty: first.dirty,
@@ -164,7 +166,13 @@ export function exportJournal(text: string) {
         promptMs: metrics.model?.totalPromptEvalDurationMs,
         loadMs: metrics.model?.totalLoadDurationMs,
         modelRequests: metrics.model?.modelRequests,
+        callsRequested: metrics.tools.callsRequested,
+        callsBlocked: metrics.tools.callsBlocked,
+        callsNotAttempted: metrics.tools.callsNotAttempted,
         callsAttempted: metrics.tools.callsAttempted,
+        writeOutcomeUnknown: toolCalls.some(
+          (c: { writeOutcomeUnknown?: boolean }) => c.writeOutcomeUnknown,
+        ),
         callsFailed: metrics.tools.callsFailed,
       });
       for (const step of metrics.inferences ?? [])
@@ -184,12 +192,32 @@ export function exportJournal(text: string) {
     if (e.type === 'observed') current.observationMs = e.observationMs;
     if (e.type === 'result') {
       const evaluation = e.result.evaluation;
+      const d = evaluation.deterministicEvaluation;
+      const s = d?.toolSelection;
       Object.assign(current, {
         status: current.stopReason ?? 'recorded',
         evaluationMs: e.result.cost?.evaluationMs,
         totalMs: e.result.cost?.totalMs,
         databasePassed: evaluation.databaseEffects?.passed,
-        taskPassed: evaluation.deterministicEvaluation?.taskCompletion?.passed,
+        taskPassed: d?.taskCompletion?.passed,
+        tp: s?.tp,
+        fp: s?.fp,
+        fn: s?.fn,
+        precision: s?.precision,
+        recall: s?.recall,
+        f1: s?.f1,
+        exactMatch: s?.exactMatch,
+        unresolvedConditions: s?.unresolved?.length,
+        unresolvedRequested: s?.unresolvedRequested?.length,
+        unobservedConditions: d?.conditionalOperations?.unobserved?.length,
+        conditionsTotal: d?.conditionalOperations?.total,
+        conditionsCorrect: d?.conditionalOperations?.correct,
+        orderTotal: d?.orderDependencies?.total,
+        orderCorrect: d?.orderDependencies?.correct,
+        dataTotal: d?.dataDependencies?.total,
+        dataCorrect: d?.dataDependencies?.correct,
+        coordinationTotal: d?.coordinationOpportunities?.total,
+        coordinationCorrect: d?.coordinationOpportunities?.correct,
       });
       current = undefined;
     }

@@ -243,6 +243,8 @@ describe('observable completion and dependencies', () => {
   });
   it('distinguishes same-round guesses, unrelated UUIDs and returned identifiers', () => {
     const same = run([search, loan], [read, { ...borrow, round: 1 }]);
+    expect(same.conditionalOperations.passed).toBe(false);
+    expect(same.conditionalOperations.unobserved).toEqual([loan.name]);
     expect(same.orderDependencies.passed).toBe(false);
     expect(same.dataDependencies.passed).toBe(false);
     const wrong = run(
@@ -376,4 +378,21 @@ it('does not confirm a single requested loan after two successful writes', () =>
   expect(r.toolSelection.exactMatch).toBe(true);
   expect(r.repetitions.passed).toBe(false);
   expect(r.taskCompletion.passed).toBe(false);
+});
+
+it('keeps known counts in the micro denominator when a condition cannot be resolved', () => {
+  const unresolved = run(
+    [search, loan],
+    [{ ...read, output: [] }],
+  ).toolSelection;
+  const other = run([a], []).toolSelection;
+  expect(aggregateSelection([unresolved, other])).toMatchObject({
+    scenarios: 2,
+    applicable: 1,
+    unresolvedScenarios: 1,
+    unresolvedConditions: 1,
+    micro: { tp: 1, fn: 1, recall: 0.5 },
+    coverage: 0.5,
+    sensitivity: { allActive: { tp: 1, fn: 2 }, allInactive: { tp: 1, fn: 1 } },
+  });
 });

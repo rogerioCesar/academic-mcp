@@ -1,3 +1,4 @@
+import { inspectResponse } from './model-response.js';
 import { Tool } from '@modelcontextprotocol/client';
 import { ChatResponse, Message, Ollama, Tool as OllamaTool } from 'ollama';
 import { Agent, fetch as undiciFetch } from 'undici';
@@ -59,6 +60,7 @@ export class OllamaClient {
     const availableTools = new Map(tools.map((tool) => [tool.name, tool]));
     const history: TraceMessage[] = this.toMessages(messages);
     const toolCalls: CallTrace[] = [];
+    let rejectedResponse: unknown;
     let executionError: string | undefined;
     let stopReason: StopReason = 'round_limit';
     let rounds = 0;
@@ -86,9 +88,6 @@ export class OllamaClient {
         const started = performance.now();
         try {
           response = await deadline.run(() => ollama.chat(request));
-          inferences.push(
-            inference(rounds, performance.now() - started, 'success', response),
-          );
         } catch (error) {
           const timedOut =
             deadline.signal.aborted ||
@@ -104,18 +103,32 @@ export class OllamaClient {
           );
           throw error;
         }
-        const batch = traceRequests(response.message.tool_calls ?? [], rounds);
-        history.push({
-          ...response.message,
-          round: rounds,
-          callIds: batch.map((c) => c.id),
-        });
+        const latencyMs = performance.now() - started;
+        const { calls, rejection } = inspectResponse(response);
+        inferences.push(
+          inference(
+            rounds,
+            latencyMs,
+            rejection ? 'invalid' : 'success',
+            response,
+          ),
+        );
+        const batch = traceRequests(calls, rounds);
         const prior = toolCalls.length;
         toolCalls.push(...batch);
-        // Never dispatch potentially incomplete arguments from a truncated turn.
-        if (response.done_reason === 'length') {
-          stopReason = 'model_length_limit';
-          executionError = 'Ollama reached its generation limit';
+        const callIds = batch.map((c) => c.id);
+        if (rejection) {
+          rejectedResponse = response;
+          stopReason = rejection.reason;
+          executionError = rejection.message;
+          if (batch.length)
+            history.push({
+              role: 'assistant',
+              content: '',
+              tool_calls: calls,
+              round: rounds,
+              callIds,
+            });
           for (const call of batch) {
             call.status = 'blocked';
             call.error = { reason: stopReason, message: executionError };
@@ -123,6 +136,7 @@ export class OllamaClient {
           }
           break;
         }
+        history.push({ ...response.message, round: rounds, callIds });
         if (!batch.length) {
           stopReason = 'final_response';
           break;
@@ -158,6 +172,7 @@ export class OllamaClient {
       history,
       toolCalls,
       metrics: aggregate(inferences, summarize(toolCalls), wallMs),
+      rejectedResponse,
       executionError,
       stopReason,
       rounds,

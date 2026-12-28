@@ -1,3 +1,4 @@
+import { summarizeEvaluations } from './evaluators/selection.js';
 import type { Trial } from './benchmark/plan.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -14,6 +15,8 @@ export function readRuns(text: string) {
   let agent:
     { scenario: Scenario; raw: Raw; referenceTime: string } | undefined;
   let metadata: Partial<Trial> & { datasetVersion?: string } = {};
+  let planned: number | undefined;
+  let resumedFrom: unknown;
   let descriptionType: string | undefined;
   let runId: string | undefined;
   let scenarioId: string | undefined;
@@ -22,7 +25,11 @@ export function readRuns(text: string) {
     if (row.version !== 1 || !row.runId || (runId && row.runId !== runId))
       throw new Error('Unknown or mixed journal');
     runId = row.runId;
-    if (row.type === 'start') descriptionType = row.descriptionType;
+    if (row.type === 'start') {
+      descriptionType = row.descriptionType;
+      planned = row.plan?.length;
+      resumedFrom = row.resumedFrom;
+    }
     if (row.type === 'reset_started') {
       agent = undefined;
       before = undefined;
@@ -82,14 +89,20 @@ export function readRuns(text: string) {
     }
   }
   if (!results.length) throw new Error('No complete agent records');
-  return { runId, descriptionType, results };
+  return { runId, descriptionType, results, planned, resumedFrom };
 }
 
 export function replay(text: string) {
-  const { runId, descriptionType, results } = readRuns(text);
+  const { runId, descriptionType, results, planned, resumedFrom } =
+    readRuns(text);
   return {
     runId,
     descriptionType,
+    resumedFrom,
+    selectionSummary: summarizeEvaluations(
+      results.map((row) => row.scored.evaluation),
+      planned,
+    ),
     evaluatorVersions: scoringVersions,
     results: results.map(({ agent, scored, ...trial }) => ({
       ...trial,
