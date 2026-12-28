@@ -1,0 +1,17 @@
+{
+  "concise": {
+    "count": 46,
+    "descriptions": "643754f3b29e97a4238514a7b841ce3a86e7e9e5251527b9524975d16d36785d",
+    "schemas": "eb02241efdf907d9a33a92d9d392b54531579b4393a1bc3d70570893783fe8a3"
+  },
+  "moderate": {
+    "count": 46,
+    "descriptions": "7c1e1e11671c7edc58406d97747b79b20e87ad63e5841e8b545a52a2d72762cd",
+    "schemas": "eb02241efdf907d9a33a92d9d392b54531579b4393a1bc3d70570893783fe8a3"
+  },
+  "detailed": {
+    "count": 46,
+    "descriptions": "9fc897b58f0c57a481cef848904c180e8ffd1c391755094faed7dcb273171ff7",
+    "schemas": "eb02241efdf907d9a33a92d9d392b54531579b4393a1bc3d70570893783fe8a3"
+  }
+}

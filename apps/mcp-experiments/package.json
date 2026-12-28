@@ -9,6 +9,7 @@
     "test": "vitest run --exclude '**/*.test.cjs' --exclude 'dist/**' && node test/agent.test.cjs && node test/benchmark.test.cjs && node test/cli.test.cjs",
     "pretest": "npm run build",
     "benchmark": "node --env-file=../../.env.benchmark --import tsx src/main.ts",
+    "export": "node --import tsx src/export.ts",
     "judge": "node --import tsx src/judge.ts",
     "replay": "node --import tsx src/replay.ts"
   },

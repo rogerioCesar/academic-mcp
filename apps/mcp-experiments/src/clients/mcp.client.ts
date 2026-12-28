@@ -23,7 +23,18 @@ export class McpClient {
   }
 
   async listTools(): Promise<Tool[]> {
-    return (await this.client.listTools()).tools;
+    const tools: Tool[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.client.listTools({ cursor });
+      tools.push(...page.tools);
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor))
+        throw new Error('Repeated MCP catalog cursor');
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return tools;
   }
 
   async callTool(

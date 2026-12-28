@@ -1,3 +1,5 @@
+import { generation } from '../benchmark/plan.js';
+import { inference } from '../benchmark/metrics.js';
 import { z } from 'zod';
 import {
   dimensions,
@@ -33,6 +35,7 @@ export function semanticPass(result: EvaluationResult) {
 }
 
 export class Evaluator {
+  readonly settings = generation(process.env.OLLAMA_JUDGE_SEED ?? '42');
   constructor(
     readonly model: string,
     private host: string,
@@ -49,9 +52,9 @@ export class Evaluator {
   async evaluate(input: EvaluationInput) {
     const applicable = applicability(input);
     const metrics = {
-      latencyMs: 0,
-      inputTokens: null as number | null,
-      outputTokens: null as number | null,
+      ...inference(1, 0, 'error'),
+      status: 'not_attempted',
+      doneReason: 'not_applicable',
     };
     let raw: string | null = null;
     if (!applicable.appropriateness)
@@ -63,37 +66,37 @@ export class Evaluator {
         passed: null,
         error: null,
       };
-    const start = performance.now();
+    let start = performance.now();
+    let received = false;
     const signal = AbortSignal.timeout(this.timeoutMs);
     let status = 'error';
     try {
+      const payload = JSON.stringify({
+        model: this.model,
+        stream: false,
+        keep_alive: 0,
+        ...this.settings,
+        format: z.toJSONSchema(judgment),
+        messages: [
+          { role: 'system', content: instructions },
+          { role: 'user', content: JSON.stringify({ input, applicable }) },
+        ],
+      });
+      start = performance.now();
       const response = await fetch(new URL('/api/chat', this.host), {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: this.model,
-          stream: false,
-          think: false,
-          keep_alive: 0,
-          format: z.toJSONSchema(judgment),
-          options: { temperature: 0, num_ctx: 16384 },
-          messages: [
-            { role: 'system', content: instructions },
-            { role: 'user', content: JSON.stringify({ input, applicable }) },
-          ],
-        }),
+        body: payload,
       });
       if (!response.ok) throw new Error('Ollama HTTP ' + response.status);
       status = 'invalid';
       const body = await response.json();
-      const count = z.number().int().nonnegative().nullable().catch(null);
-      metrics.inputTokens =
-        body.prompt_eval_count == null
-          ? null
-          : count.parse(body.prompt_eval_count);
-      metrics.outputTokens =
-        body.eval_count == null ? null : count.parse(body.eval_count);
+      Object.assign(
+        metrics,
+        inference(1, performance.now() - start, 'success', body),
+      );
+      received = true;
       raw = z.string().parse(body.message?.content);
       if (body.done_reason === 'length' || body.done === false)
         throw new Error('Incomplete response');
@@ -120,7 +123,15 @@ export class Evaluator {
         error: error instanceof Error ? error.message : String(error),
       };
     } finally {
-      metrics.latencyMs = performance.now() - start;
+      if (!received)
+        Object.assign(
+          metrics,
+          inference(
+            1,
+            performance.now() - start,
+            signal.aborted ? 'timeout' : 'error',
+          ),
+        );
     }
   }
 }

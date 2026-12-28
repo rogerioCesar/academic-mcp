@@ -14,6 +14,10 @@ function setup(t) {
   process.env.OLLAMA_MODEL = 'mock';
   process.env.DESCRIPTION_TYPE = 'concise';
   process.env.EXPERIMENT_REFERENCE_TIME = '2026-12-26T12:00:00Z';
+  const provenance=require('../dist/src/benchmark/provenance.js');
+  t.mock.method(provenance,'environment',async()=>({commit:'mock'}));
+  t.mock.method(provenance,'modelIdentity',async()=>({modelDigest:'mock'}));
+  t.mock.method(provenance,'verifyCatalog',()=>{});
   const log = t.mock.method(console, 'log', () => {});
   const connect = t.mock.method(McpClient.prototype, 'connect', async () => {});
   const close = t.mock.method(McpClient.prototype, 'close', async () => {});
@@ -115,7 +119,27 @@ test('second reset failure preserves first result, stops inference and releases 
   assert.equal(chat.mock.callCount(), 1);
   assert.equal(release.mock.callCount(), 1);
   assert.equal(close.mock.callCount(), 1);
-  assert.deepEqual(rows.slice(-5).map(r => r.type), ['agent', 'observed', 'result', 'reset_started', 'failure']);
+  assert.deepEqual(rows.slice(-5).map(r => r.type), ['observed', 'result', 'reset_started', 'reset_failed', 'failure']);
   assert.equal(rows.at(-1).scenarioId, 'sc-2');
-  assert.ok(rows.at(-3).result.reset.resetMs >= 0);
+  assert.ok(rows.at(-4).result.reset.resetMs >= 0);
+});
+
+test('repetitions restore independently and persist unambiguous trial keys',async t=>{
+  const {reset,rows,reports}=setup(t);
+  await main(['--scenario','sc-1','--repetitions','2','--order-seed','123']);
+  assert.equal(reset.mock.callCount(),2);
+  assert.equal(rows[0].orderSeed,123);
+  for(const type of ['reset_started','reset_verified','agent','observed','result']){
+    assert.deepEqual(rows.filter(e=>e.type===type).map(e=>[e.repetition,e.order]),[[1,1],[2,2]]);
+  }
+  assert.equal(reports[0].provenance.modelDigest,'mock');
+  assert.equal(reports[0].results[1].order,2);
+});
+test('catalog drift aborts before the first reset and leaves evidence',async t=>{
+ const {chat,reset,rows}=setup(t);
+ require('../dist/src/benchmark/provenance.js').verifyCatalog.mock.mockImplementation(()=>{throw Error('catalog mismatch')});
+ await assert.rejects(main([]),/catalog mismatch/);
+ assert.equal(chat.mock.callCount(),0);
+ assert.equal(reset.mock.callCount(),0);
+ assert.deepEqual(rows.slice(-2).map(r=>r.type),['tools','failure']);
 });

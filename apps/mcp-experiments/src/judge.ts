@@ -1,3 +1,4 @@
+import { environment, modelIdentity } from './benchmark/provenance.js';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -60,9 +61,11 @@ export async function judgeRuns(
   judge: Evaluator,
   journal: Journal,
 ) {
+  const measurements = [];
   for (const run of source.results) {
     const input = judgeInput(run);
     const verdict = await judge.evaluate(input);
+    measurements.push(verdict.metrics);
     const { evaluation, databaseEffects } = run.scored;
     const uncertain = run.agent.raw.toolCalls.some(
       (c) => c.writeOutcomeUnknown,
@@ -77,6 +80,10 @@ export async function judgeRuns(
     await journal.append('judgment', {
       sourceRunId: source.runId,
       scenarioId: run.scenarioId,
+      order: run.order,
+      repetition: run.repetition,
+      datasetVersion: run.datasetVersion,
+      scenarioVersion: run.scenarioVersion,
       rubricVersion,
       judgeModel: judge.model,
       applicable: applicability(input),
@@ -85,6 +92,7 @@ export async function judgeRuns(
     });
     console.log(run.scenarioId, verdict.status);
   }
+  return measurements.reduce((total, row) => total + row.latencyMs, 0);
 }
 
 async function main() {
@@ -100,30 +108,45 @@ async function main() {
   );
   const text = await readFile(path, 'utf8');
   const source = readRuns(text);
-  const loaded = await fetch(new URL('/api/ps', host), {
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!loaded.ok) throw new Error('Cannot check loaded Ollama models');
-  const { models } = await loaded.json();
-  if (
-    !Array.isArray(models) ||
-    models.some(
-      (m) => m.name !== judge.model && m.name !== judge.model + ':latest',
-    )
-  )
-    throw new Error('Unload other models first with ollama stop MODEL');
   const journal = await createJournal(dirname(path));
   try {
     await journal.append('judge_start', {
       sourceRunId: source.runId,
+      descriptionType: source.descriptionType,
+      plan: source.results
+        .map(({ agent, scored, ...trial }) => trial)
+        .filter((t) => t.order !== undefined),
       sourceDigest: createHash('sha256').update(text).digest('hex'),
       rubricVersion,
       instructions,
       judgeModel: judge.model,
       timeoutMs: judge.timeoutMs,
+      generation: judge.settings,
+      ...(await environment()),
     });
-    await judgeRuns(source, judge, journal);
-    await journal.append('complete', {});
+    const loaded = await fetch(new URL('/api/ps', host), {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!loaded.ok) throw new Error('Cannot check loaded Ollama models');
+    const { models } = await loaded.json();
+    if (
+      !Array.isArray(models) ||
+      models.some(
+        (m) => m.name !== judge.model && m.name !== judge.model + ':latest',
+      )
+    )
+      throw new Error('Unload other models first with ollama stop MODEL');
+    await journal.append(
+      'judge_validated',
+      await modelIdentity(host, judge.model),
+    );
+    const measuredMs = await judgeRuns(source, judge, journal);
+    await journal.append('complete', { measuredMs });
+  } catch (error) {
+    await journal.append('failure', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
   } finally {
     await journal.close();
   }

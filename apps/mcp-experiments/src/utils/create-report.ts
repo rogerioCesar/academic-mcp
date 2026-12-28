@@ -11,6 +11,8 @@ export async function createReport(
     descriptionType: string;
     judgeEnabled: boolean;
     runId?: string;
+    provenance?: object;
+    measuredMs?: number;
   },
 ) {
   console.log('\n[REPORT] Writing report');
@@ -24,6 +26,8 @@ export async function createReport(
       {
         reportName,
         runId: options.runId,
+        provenance: options.provenance,
+        measuredMs: options.measuredMs,
         benchmarkReference,
         runnerReferenceTime: process.env.EXPERIMENT_REFERENCE_TIME || null,
         descriptionType: options.descriptionType,

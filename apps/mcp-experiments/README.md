@@ -60,3 +60,12 @@ A tool failure interrupts the remaining batch. Recovery gives the model the erro
 - `execution.stopReason` distinguishes `final_response`, `round_limit`, `call_limit`, `timeout`, `model_length_limit`, `model_error`, `unknown_tool`, `tool_error` and `write_outcome_unknown`. Timeout takes precedence when a write times out. Truncated turns never dispatch tools.
 - `execution.loopCompleted` and the compatibility field `execution.completed` are true only for a normal final response.
 - Keep reports private. They contain raw arguments, model messages, MCP payloads and errors.
+
+## Reproducible batches and exports
+
+See the [Sprint 7 protocol](BENCHMARK.md#métricas-e-reprodutibilidade-da-sprint-7) for manifest verification, model seeds, timing definitions and handling of incomplete runs.
+
+```bash
+npm --prefix apps/mcp-experiments run benchmark -- --repetitions 3 --order-seed 20261228
+npm --prefix apps/mcp-experiments run export -- results/UUID.jsonl
+```

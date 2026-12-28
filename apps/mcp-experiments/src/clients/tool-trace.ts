@@ -56,6 +56,7 @@ async function attempt(
     const result = await deadline.run(() =>
       client.callTool(call.name, call.arguments, deadline.signal),
     );
+    call.durationMs = performance.now() - start;
     call.result = result;
     if (result.isError) {
       call.error = {
@@ -68,12 +69,12 @@ async function attempt(
       };
     }
   } catch (error) {
+    call.durationMs ??= performance.now() - start;
     call.error = {
       reason: deadline.signal.aborted ? 'timeout' : 'transport_error',
       message: error instanceof Error ? error.message : String(error),
     };
   }
-  call.durationMs = performance.now() - start;
   call.status = call.error ? 'failed' : 'succeeded';
   // Aborting a request cannot roll back a write that reached the server.
   if (call.error && tool.annotations?.readOnlyHint !== true)

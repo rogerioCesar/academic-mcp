@@ -1,4 +1,11 @@
 import 'dotenv/config';
+import { catalog } from './benchmark/catalog.js';
+import {
+  environment,
+  modelIdentity,
+  verifyCatalog,
+} from './benchmark/provenance.js';
+import { generation, schedule, type Trial } from './benchmark/plan.js';
 import { parseArgs } from 'node:util';
 import { McpClient } from './clients/mcp.client.js';
 import { OllamaClient } from './clients/ollama.client.js';
@@ -19,6 +26,8 @@ export async function main(args: string[]) {
       'list-tools': { type: 'boolean' },
       'reset-only': { type: 'boolean' },
       scenario: { type: 'string', multiple: true },
+      repetitions: { type: 'string' },
+      'order-seed': { type: 'string' },
       'no-judge': { type: 'boolean' },
     },
   });
@@ -49,56 +58,86 @@ export async function main(args: string[]) {
   const descriptionType =
     config?.descriptionType ?? process.env.DESCRIPTION_TYPE ?? 'concise';
   const policy = agentPolicy();
+  const plan = schedule(
+    config ? selected : [],
+    values.repetitions,
+    values['order-seed'],
+  );
+  const settings = generation();
   const journal = await createJournal();
   let session: Session | undefined;
   let mcp: McpClient | undefined;
-  let scenarioId: string | undefined;
+  let trial: Trial | undefined;
+  let measuredMs = 0;
   try {
-    await journal.append('start', {
+    const metadata = {
       model: config?.model,
+      generation: settings,
+      transportTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 1800000),
+      orderSeed:
+        values['order-seed'] === undefined
+          ? null
+          : Number(values['order-seed']),
+      plan: plan.map((p) => p.trial),
+      ...(await environment()),
       descriptionType,
       referenceTime: benchmarkReference,
       policy,
       judgeEnabled: false,
-      node: process.version,
+
       scenarios: config ? selected.map((s) => s.id) : [],
-    });
+    };
+    await journal.append('start', metadata);
     session = await openSession(descriptionType);
     if (!config) {
-      await restore(session, journal, 'manual');
+      measuredMs = (await restore(session, journal, 'manual')).resetMs;
       console.log('[RESET] All four databases verified.');
     } else {
       const { model, host } = config;
       mcp = new McpClient();
       await mcp.connect();
       const tools = await mcp.listTools();
-      await journal.append('tools', { tools });
-      const ollama = new OllamaClient(model, mcp, host);
+      const hashes = catalog(tools);
+      await journal.append('tools', { tools, hashes });
+      verifyCatalog(descriptionType, hashes);
+      const identity = await modelIdentity(host, model);
+      await journal.append('validated', {
+        ...identity,
+        hashes,
+        descriptionType,
+      });
+      const ollama = new OllamaClient(model, mcp, host, settings);
       const results = [];
-      for (const scenario of selected) {
-        scenarioId = scenario.id;
+      for (const item of plan) {
+        const { scenario } = item;
+        trial = item.trial;
         const result = await isolatedRun(
           session,
           journal,
           scenario,
           (observe) => executeScenario(tools, scenario, ollama, observe),
+          trial,
         );
         results.push(result);
         console.log(
           `[INFO] ${scenario.id}: ${result.execution.stopReason}, reset ${result.reset.resetMs.toFixed(1)} ms, effects ${result.evaluation.databaseEffects?.passed}`,
         );
       }
+      measuredMs = results.reduce((sum, row) => sum + row.cost.totalMs, 0);
+      trial = undefined;
       await createReport(`single-${model}-${descriptionType}`, results, {
         model,
         descriptionType,
         judgeEnabled: false,
         runId: journal.runId,
+        measuredMs,
+        provenance: { ...metadata, ...identity, hashes, tools },
       });
     }
-    await journal.append('complete', {});
+    await journal.append('complete', { measuredMs });
   } catch (error) {
     await journal.append('failure', {
-      scenarioId,
+      ...trial,
       error: error instanceof Error ? error.message : String(error),
     });
     throw error;

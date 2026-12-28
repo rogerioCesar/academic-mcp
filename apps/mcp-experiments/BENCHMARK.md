@@ -157,3 +157,65 @@ Em respostas válidas, `passed` exige pelo menos uma dimensão aplicável e nota
 2. Apresente aos avaliadores humanos os mesmos dados de `judgeInput` em `src/judge.ts`. Oculte modelo, tratamento, gabarito, notas automáticas, resultados estruturais e avaliações dos colegas. Cada pessoa registra independentemente código, avaliador, versão, dimensão, aplicabilidade, nota inteira ou null, justificativa e trecho de evidência.
 3. Congele as avaliações antes de revelar os pares. Calcule por dimensão a concordância de aplicabilidade e, nos pares com duas notas válidas, a concordância exata, o erro absoluto médio e o kappa ponderado quadrático para a escala ordinal. Informe o número de pares, ausências e falhas do juiz separadamente. Se o kappa for indefinido, registre essa limitação.
 4. Aplique a mesma regra de aprovação às notas humanas. Apresente a matriz de confusão nos pares com veredito definido. Compare também humano com humano quando possível. Revise divergências depois da análise e guarde qualquer consenso posterior separado das notas originais. Valide alterações da rubrica em uma amostra reservada.
+
+## Métricas e reprodutibilidade da Sprint 7
+
+Execute os comandos da raiz após a [preparação da pilha experimental](ISOLATION.md). Cada lote usa um tratamento. Guarde os JSONL originais, o commit e os modelos com os respectivos digests. O estado `dirty: true` indica alterações locais que o commit sozinho não reproduz.
+
+```bash
+npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-2 --repetitions 2
+npm --prefix apps/mcp-experiments run benchmark -- --repetitions 3 --order-seed 20261228
+npm --prefix apps/mcp-experiments run export -- results/UUID.jsonl
+```
+
+O primeiro comando repete apenas SC02. O segundo executa 90 tentativas planejadas em três blocos sequenciais de 30, com reset antes de cada cenário. Sem opções, roda um bloco em ordem original. Cada bloco embaralha uma cópia dos cenários via Fisher–Yates usando um fluxo LCG de 32 bits contínuo entre blocos. Repita a mesma semente e seleção nos tratamentos a comparar para parear as posições. Para variar a ordem entre lotes, predefina sementes diferentes e registre o desenho. O programa não troca o tratamento do servidor.
+
+- `--order-seed` controla a permutação. Ausência produz `orderSeed: null`. A ordem planejada completa consta de `start.plan`, inclusive itens não iniciados.
+- `OLLAMA_SEED` e `OLLAMA_JUDGE_SEED` controlam a geração de agente e juiz separadamente. Ambas assumem 42 por padrão. O intervalo aceito para as sementes é de 0 a 2147483647. O mesmo valor vale para todas as rodadas de um lote. Temperatura 0, contexto 16384 e thinking desativado. As repetições assim configuradas medem estabilidade sob parâmetros fixos. Não pressupõem amostras independentes nem garantem texto idêntico em máquinas diferentes.
+- Use `runId` e `order` como chave da tentativa. Posições e repetições começam em 1. Para ligar um julgamento à coleta use `sourceRunId` e `order`. Julgamentos distintos têm seus próprios `runId`. O replay preserva essas posições. Para diários antigos sem posição, associe pelo ID de execução de origem e cenário quando único.
+- `scenarioVersion` identifica por SHA-256 o cenário inteiro, inclusive gabarito. `datasetVersion` é o SHA-256 do estado inicial verificado. Os cabeçalhos registram versões dos avaliadores, commit, ambiente, CPU, processadores lógicos, memória, GPU por PCI se disponível, kernel, parâmetros e limites. O hardware refere-se ao computador do executor. A placa detectada não comprova aceleração. O evento de validação registra versão do Ollama e digest obtidos antes do lote em /api/version e /api/tags. Não substitua a tag do modelo durante o lote. Falha de identificação interrompe a execução e deixa evidência.
+
+### Manifesto de referência
+
+O cliente preserva o catálogo recebido na ordem original em `tools`. Antes do primeiro reset de cenário confere contagem e hashes das descrições e schemas de entrada contra [manifest.json](src/benchmark/manifest.json). Para o hash, ordena ferramentas pelo nome e chaves dos objetos, preservando arrays e o texto exato. Cada hash inclui os nomes das ferramentas. Divergência interrompe o lote antes da inferência. A pilha também valida a identidade das APIs em cada reset. `--list-tools` continua sendo uma consulta de diagnóstico.
+
+O manifesto vem dos decorators e schemas Zod de entrada do servidor compilado. Para conferir as três referências localmente, com dependências instaladas nos dois módulos, Node 26 e jq, execute:
+
+```bash
+npm --prefix apps/mcp-server run build
+(
+  cd apps/mcp-experiments || exit 1
+  set -o pipefail
+  bash scripts/manifest.sh | diff -u src/benchmark/manifest.json -
+)
+```
+
+Sem diferenças, o código de saída é zero. Revise qualquer mudança de contrato antes de versionar outra referência. O gerador exige descrições distintas e schemas iguais nos três tratamentos. Nunca derive a referência do catálogo observado no experimento.
+
+### Intervalos de medição
+
+Todos os tempos exportados são em milissegundos. Os intervalos locais usam relógio monotônico. Durações em nanossegundos do Ollama são divididas por 1.000.000. As somas usam os valores sem arredondamento.
+
+| Campo | Definição |
+| --- | --- |
+| `resetMs` | Verificação e restauração dos bancos. A escrita do diário fica fora do intervalo. |
+| `agentMs` | Duração do loop com inferências, chamadas MCP e processamento local. |
+| `inferenceMs` | Soma das latências de cliente por tentativa, inclusive erros e timeouts. |
+| `mcpMs` | Soma das chamadas realmente tentadas, inclusive falhas. Bloqueadas e não tentadas ficam sem duração. |
+| `loadMs`, `promptMs`, `generationMs`, `serverMs` | Carregamento, processamento da entrada, geração e total informado pelo Ollama em cada inferência. |
+| `observationMs`, `evaluationMs` | Leitura e comparação do estado final, depois avaliação determinística. |
+| `totalMs` | Soma de reset, agente, observação e avaliação, sem logs, descoberta, serialização de relatórios ou gravações do diário. Não some MCP e inferências novamente. |
+| `judgeMs` | Tempo de requisição e leitura da resposta do juiz, excluindo validação da rubrica e registro. |
+| `measuredBatchMs` | Soma dos totais medidos das tentativas na coleta ou das latências no julgamento. Só aparece no lote concluído. Não some essa coluna repetida por linha. |
+
+As médias usam o número de tentativas do respectivo componente. A taxa de geração usa tokens de saída divididos pelo tempo de geração em segundos. Sem denominador positivo fica nula. Tokens de entrada contam o contexto de cada rodada novamente. Um dado ausente torna nulo o total dependente dele e preserva os valores individuais conhecidos. `doneReason` registra o motivo de cada inferência ou indica ausência, erro ou timeout. `stopReason` explica o encerramento do agente. Uma resposta recebida pode ter sido truncada, ou ser inválida para o juiz, mesmo com transporte bem-sucedido.
+
+### Arquivos exportados
+
+Use `run export` em cada JSONL de coleta ou julgamento. A exportação funciona sem serviços e gera arquivos privados com UUID ao lado do original.
+
+- `.json` inclui eventos completos, tabelas, `complete` e `torn` para uma última linha interrompida.
+- `.trials.csv` contém tentativas, custos, término e resultados. Falhas gerais podem gerar uma linha adicional sem cenário. Separe essas linhas ao calcular denominadores.
+- `.inferences.csv` detalha cada requisição do agente ou do juiz. `.calls.csv` detalha as solicitações MCP por ID e rodada. Tabelas vazias não geram CSV. Valores ausentes ficam em branco. O CSV protege textos iniciados por operadores de fórmula com apóstrofo. O JSON preserva o conteúdo original.
+
+Mantenha no relatório as contagens de `not_started`, `incomplete`, falhas, timeouts e julgamentos inválidos. `complete` indica fechamento do diário, sem implicar aprovação das tarefas. Uma interrupção abrupta durante o chat pode deixar apenas o início da tentativa. Diários antigos preservam os agregados disponíveis e não recebem inferências reconstruídas.

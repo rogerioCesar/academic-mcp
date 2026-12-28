@@ -339,6 +339,8 @@ test('one deadline covers cumulative model and tool time across rounds', async (
   assert.equal(result.rounds, 2);
   assert.equal(callTool.mock.callCount(), 1);
   assert.equal(result.metrics.latency.totalToolExecutionMs, 300);
+  assert.equal(result.metrics.latency.totalDurationMs, 1100);
+  assert.deepEqual(result.metrics.inferences.map(i => [i.latencyMs,i.status]), [[400,'success'],[400,'timeout']]);
 });
 
 test('a lost response leaves completion unknown', async (t) => {
@@ -355,4 +357,20 @@ test('a lost response leaves completion unknown', async (t) => {
   assert.equal(report.execution.stopReason, 'write_outcome_unknown');
   assert.equal(report.evaluation.activityCompleted, null);
   assert.equal(report.execution.toolCalls[0].writeOutcomeUnknown, true);
+});
+
+test('retains the failed inference and derives request totals without inventing tokens', async (t) => {
+  const { run, chat } = setup(t, [
+    { ...response('read'), done_reason: 'stop', prompt_eval_count: 21, eval_count: 4 },
+    new Error('inference failed'),
+  ], [ok]);
+  const {metrics, stopReason} = await run();
+  assert.equal(stopReason, 'model_error');
+  assert.equal(metrics.model.modelRequests, 2);
+  assert.deepEqual(metrics.inferences.map(i => i.doneReason), ['stop', 'error']);
+  assert.equal(metrics.tokens.initialPromptTokens, 21);
+  assert.equal(metrics.tokens.totalTokens, null);
+  assert.equal(metrics.inferences[1].inputTokens, null);
+  assert.equal(metrics.latency.totalInferenceMs, metrics.inferences.reduce((sum,i)=>sum+i.latencyMs,0));
+  assert.equal(chat.mock.calls[0].arguments[0].options.seed, Number(process.env.OLLAMA_SEED ?? 42));
 });

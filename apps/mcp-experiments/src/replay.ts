@@ -1,3 +1,4 @@
+import type { Trial } from './benchmark/plan.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { score } from './benchmark/score.js';
@@ -11,6 +12,8 @@ export function readRuns(text: string) {
   let before: Snapshot | undefined;
   let agent:
     { scenario: Scenario; raw: Raw; referenceTime: string } | undefined;
+  let metadata: Partial<Trial> & { datasetVersion?: string } = {};
+  let descriptionType: string | undefined;
   let runId: string | undefined;
   let scenarioId: string | undefined;
   for (const line of text.split('\n').slice(0, -1)) {
@@ -18,6 +21,7 @@ export function readRuns(text: string) {
     if (row.version !== 1 || !row.runId || (runId && row.runId !== runId))
       throw new Error('Unknown or mixed journal');
     runId = row.runId;
+    if (row.type === 'start') descriptionType = row.descriptionType;
     if (row.type === 'reset_started') {
       agent = undefined;
       before = undefined;
@@ -29,12 +33,19 @@ export function readRuns(text: string) {
           .digest('hex') !== row.digest
       )
         throw new Error('Invalid baseline digest');
+      metadata = {
+        order: row.order,
+        repetition: row.repetition,
+        scenarioVersion: row.scenarioVersion,
+        datasetVersion: row.digest,
+      };
       before = row.before;
       scenarioId = row.scenarioId;
       agent = undefined;
     }
     if (row.type === 'agent') {
       if (
+        row.order !== metadata.order ||
         agent ||
         !before ||
         row.scenarioId !== scenarioId ||
@@ -43,15 +54,22 @@ export function readRuns(text: string) {
         throw new Error('Agent record without verified reset');
       agent = row;
       results.push({
+        ...metadata,
         scenarioId,
         agent: row as NonNullable<typeof agent>,
         scored: score(row.scenario, row.raw, row.referenceTime),
       });
     }
     if (row.type === 'observed') {
-      if (!agent || !before || scenarioId !== row.scenarioId)
+      if (
+        row.order !== metadata.order ||
+        !agent ||
+        !before ||
+        scenarioId !== row.scenarioId
+      )
         throw new Error('Unmatched observation');
       results[results.length - 1] = {
+        ...metadata,
         scenarioId,
         agent,
         scored: score(agent.scenario, agent.raw, agent.referenceTime, {
@@ -63,15 +81,16 @@ export function readRuns(text: string) {
     }
   }
   if (!results.length) throw new Error('No complete agent records');
-  return { runId, results };
+  return { runId, descriptionType, results };
 }
 
 export function replay(text: string) {
-  const { runId, results } = readRuns(text);
+  const { runId, descriptionType, results } = readRuns(text);
   return {
     runId,
-    results: results.map(({ scenarioId, scored }) => ({
-      scenarioId,
+    descriptionType,
+    results: results.map(({ agent, scored, ...trial }) => ({
+      ...trial,
       ...scored,
     })),
   };

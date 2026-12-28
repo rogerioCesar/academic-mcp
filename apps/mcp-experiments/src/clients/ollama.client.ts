@@ -2,7 +2,8 @@ import { Tool } from '@modelcontextprotocol/client';
 import { ChatResponse, Message, Ollama, Tool as OllamaTool } from 'ollama';
 import { Agent, fetch as undiciFetch } from 'undici';
 import { McpClient } from './mcp.client.js';
-import { ExperimentMetrics } from '../types/metrics.types.js';
+import { aggregate, inference, type Inference } from '../benchmark/metrics.js';
+import { generation } from '../benchmark/plan.js';
 import { agentPolicy } from '../config/agent-policy.js';
 import type { CallTrace, StopReason, TraceMessage } from '../types/agent.js';
 import { Deadline } from './deadline.js';
@@ -20,6 +21,7 @@ export class OllamaClient {
     private readonly model: string,
     private readonly mcpClient: McpClient,
     private readonly host: string,
+    readonly settings = generation(),
   ) {
     const timeoutMs = Number(process.env.OLLAMA_TIMEOUT_MS ?? 30 * 60 * 1000);
 
@@ -60,29 +62,8 @@ export class OllamaClient {
     let executionError: string | undefined;
     let stopReason: StopReason = 'round_limit';
     let rounds = 0;
-    const metrics: ExperimentMetrics = {
-      latency: {
-        averageToolLatencyMs: 0,
-        totalDurationMs: 0,
-        averageModelLatencyMs: 0,
-        totalToolExecutionMs: 0,
-      },
-      tokens: {
-        initialPromptTokens: 0,
-        totalInputTokens: 0,
-        totalOutputTokens: 0,
-        totalTokens: 0,
-      },
-      model: {
-        modelRequests: 0,
-        totalGenerationMs: 0,
-        totalPromptEvalDurationMs: 0,
-        totalLoadDurationMs: 0,
-        tokensPerSecond: 0,
-        totalDurationMs: 0,
-      },
-      tools: summarize([]),
-    };
+    const inferences: Inference[] = [];
+    let wallMs = 0;
     const start = performance.now();
     const deadline = new Deadline(policy.timeoutMs);
     try {
@@ -94,20 +75,35 @@ export class OllamaClient {
         const input = history.map(
           ({ round, callId, callIds, ...message }) => message,
         );
-        const response = await deadline.run(() =>
-          ollama.chat({
-            model: this.model,
-            messages: input,
-            tools: ollamaTools,
-            stream: false,
-            think: false,
-            options: { temperature: 0, num_ctx: 16384 },
-          }),
-        );
-
-        if (rounds === 1)
-          metrics.tokens.initialPromptTokens = response.prompt_eval_count ?? 0;
-        this.accumulateMetrics(response, metrics);
+        const request = {
+          model: this.model,
+          messages: input,
+          tools: ollamaTools,
+          stream: false as const,
+          ...this.settings,
+        };
+        let response: ChatResponse;
+        const started = performance.now();
+        try {
+          response = await deadline.run(() => ollama.chat(request));
+          inferences.push(
+            inference(rounds, performance.now() - started, 'success', response),
+          );
+        } catch (error) {
+          const timedOut =
+            deadline.signal.aborted ||
+            (error instanceof Error &&
+              (error.name === 'TimeoutError' ||
+                /timeout/i.test(String(error.cause))));
+          inferences.push(
+            inference(
+              rounds,
+              performance.now() - started,
+              timedOut ? 'timeout' : 'error',
+            ),
+          );
+          throw error;
+        }
         const batch = traceRequests(response.message.tool_calls ?? [], rounds);
         history.push({
           ...response.message,
@@ -148,24 +144,20 @@ export class OllamaClient {
         }
       }
     } catch (error) {
-      stopReason = deadline.signal.aborted ? 'timeout' : 'model_error';
+      stopReason =
+        deadline.signal.aborted || inferences.at(-1)?.status === 'timeout'
+          ? 'timeout'
+          : 'model_error';
       executionError = error instanceof Error ? error.message : String(error);
     } finally {
+      wallMs = performance.now() - start;
       deadline.close();
-      metrics.latency.totalDurationMs = performance.now() - start;
     }
-    metrics.tools = summarize(toolCalls);
-    metrics.latency.totalToolExecutionMs = metrics.tools.executions.reduce(
-      (sum, c) => sum + c.durationMs,
-      0,
-    );
-    metrics.tokens.totalTokens =
-      metrics.tokens.totalInputTokens + metrics.tokens.totalOutputTokens;
     const loopCompleted = stopReason === 'final_response';
     return {
       history,
       toolCalls,
-      metrics: this.formatMetrics(metrics),
+      metrics: aggregate(inferences, summarize(toolCalls), wallMs),
       executionError,
       stopReason,
       rounds,
@@ -182,71 +174,5 @@ export class OllamaClient {
           content: message,
         }))
       : [{ role: 'user', content: messages }];
-  }
-
-  private accumulateMetrics(
-    response: ChatResponse,
-    metrics: ExperimentMetrics,
-  ) {
-    metrics.model.modelRequests++;
-
-    metrics.tokens.totalInputTokens += response.prompt_eval_count ?? 0;
-    metrics.tokens.totalOutputTokens += response.eval_count ?? 0;
-
-    metrics.model.totalPromptEvalDurationMs +=
-      (response.prompt_eval_duration ?? 0) / 1_000_000;
-
-    metrics.model.totalGenerationMs +=
-      (response.eval_duration ?? 0) / 1_000_000;
-
-    metrics.model.totalLoadDurationMs +=
-      (response.load_duration ?? 0) / 1_000_000;
-
-    metrics.model.totalDurationMs += (response.total_duration ?? 0) / 1_000_000;
-  }
-
-  private formatMetrics(metrics: ExperimentMetrics): ExperimentMetrics {
-    const round = (num: number) => Number(num.toFixed(2));
-
-    const tokensPerSecond =
-      metrics.model.totalGenerationMs > 0
-        ? metrics.tokens.totalOutputTokens /
-          (metrics.model.totalGenerationMs / 1000)
-        : 0;
-
-    const executions = metrics.tools.executions;
-
-    const averageToolLatencyMs =
-      executions.length > 0
-        ? metrics.latency.totalToolExecutionMs / executions.length
-        : 0;
-    const averageModelLatencyMs =
-      metrics.model.modelRequests > 0
-        ? metrics.model.totalDurationMs / metrics.model.modelRequests
-        : 0;
-
-    return {
-      latency: {
-        totalDurationMs: round(metrics.latency.totalDurationMs),
-        averageModelLatencyMs: round(averageModelLatencyMs),
-        averageToolLatencyMs: round(averageToolLatencyMs),
-        totalToolExecutionMs: round(metrics.latency.totalToolExecutionMs),
-      },
-
-      tokens: metrics.tokens,
-
-      model: {
-        modelRequests: metrics.model.modelRequests,
-        totalGenerationMs: round(metrics.model.totalGenerationMs),
-        totalPromptEvalDurationMs: round(
-          metrics.model.totalPromptEvalDurationMs,
-        ),
-        totalLoadDurationMs: round(metrics.model.totalLoadDurationMs),
-        totalDurationMs: round(metrics.model.totalDurationMs),
-        tokensPerSecond: round(tokensPerSecond),
-      },
-
-      tools: metrics.tools,
-    };
   }
 }

@@ -33,6 +33,7 @@ export async function executeScenario(
     metrics,
     history,
   } = raw;
+  const start = performance.now();
   const { evaluation, databaseEffects } = scoreRun(
     scenario,
     raw,
@@ -40,6 +41,7 @@ export async function executeScenario(
     observation,
   );
 
+  const evaluationMs = performance.now() - start;
   console.log(
     '\n[RESULT] Tools called:',
     toolCalls.map(({ name }) => name),
@@ -47,6 +49,7 @@ export async function executeScenario(
   console.log('[RESULT] Deterministic evaluation:', evaluation);
 
   return {
+    evaluationMs,
     scenario: {
       referenceTime,
       scenarioId: scenario.id,
