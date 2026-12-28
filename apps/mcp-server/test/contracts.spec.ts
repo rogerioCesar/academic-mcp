@@ -54,7 +54,7 @@ function input(method: Function): ZodType<Record<string, unknown>> {
 
 afterEach(() => vi.unstubAllEnvs());
 
-it.each(['concise', 'moderate', 'detailed'])(
+it.each(['concise', 'moderate', 'detailed', 'coordinated'])(
   'retains the %s treatment for all corrected descriptions',
   (mode) => {
     vi.stubEnv('DESCRIPTION_TYPE', mode);

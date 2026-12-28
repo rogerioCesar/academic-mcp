@@ -25,6 +25,17 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool only retrieves project information; it does not create or modify projects
     `,
+
+    coordinated: `
+      Find projects managed by NEABI (Center for Afro-Brazilian and Indigenous Studies).
+
+      Supports filtering by:
+      - Title: searches projects by their title.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Project status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
+
+      The results identify initiatives related to ethnic-racial relations, Afro-Brazilian history and culture, and Indigenous peoples. Use type and status to distinguish projects and identify the relevant initiative when coordinating related activities. This search leaves project records unchanged.
+    `,
   },
 
   neabi_get_project: {
@@ -53,6 +64,22 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool only retrieves information; it does not create, update, or delete projects.
     `,
+
+    coordinated: `
+      Review a project managed by NEABI (Center for Afro-Brazilian and Indigenous Studies) together with its events.
+
+      Requires:
+      - Project ID: the UUID identifying the project.
+
+      Returns the project's information, including:
+      - Title and description.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Current status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
+      - Start and end dates.
+      - Associated events.
+
+      The project identifier brings its execution period and related events together. Use this view to place an activity in the context of the initiative and see which events are already linked. The inquiry leaves projects and events unchanged.
+    `,
   },
 
   neabi_create_project: {
@@ -80,6 +107,19 @@ const descriptions: Record<string, ToolDescription> = {
       The project is created with its initial status according to the API's business rules.
 
       This tool creates a project; it does not update or delete existing projects.
+    `,
+
+    coordinated: `
+      Register an institutional project with NEABI (Center for Afro-Brazilian and Indigenous Studies).
+
+      Requires the following information:
+      - Title: project title, with at least 3 characters.
+      - Description: project description, with at least 3 characters.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Start date: project execution start date in YYYY-MM-DD format.
+      - End date: project execution end date in YYYY-MM-DD format.
+
+      Describe the initiative and its execution period so related activities can refer to the same project. Its identifier can link events to this initiative. The initial status follows the API's project rules. Registration creates a project and leaves existing projects unchanged.
     `,
   },
 
@@ -110,6 +150,23 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool updates existing project information; it does not create or delete projects.
     `,
+
+    coordinated: `
+      Revise a project managed by NEABI (Center for Afro-Brazilian and Indigenous Studies).
+
+      Requires the project ID to identify the record to be updated.
+
+      Supports partial updates to the following fields:
+      - Title: project title, with at least 3 characters when provided.
+      - Description: project description, with at least 3 characters when provided.
+      - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Start date: project execution start date in YYYY-MM-DD format.
+      - End date: project execution end date in YYYY-MM-DD format.
+
+      Only the fields provided in the request are modified. Omitted fields retain their current values.
+
+      The project identifier keeps the revised information tied to the same initiative. Its updated period guides planning for related activities. This operation neither creates nor deletes a project.
+    `,
   },
 
   neabi_delete_project: {
@@ -135,6 +192,17 @@ const descriptions: Record<string, ToolDescription> = {
       - Do not use this tool when the intention is merely to mark a project as completed, suspended, or cancelled. Use an appropriate update operation instead.
 
       This tool deletes an existing project and does not support recovery through this operation.
+    `,
+
+    coordinated: `
+      Permanently remove a project managed by NEABI (Center for Afro-Brazilian and Indigenous Studies).
+
+      Requires:
+      - Project ID: the UUID identifying the project to be deleted.
+
+      Use the project title, type and execution period to distinguish it from similar initiatives. Consider any events linked to this project before removing its record. Deletion removes the project from the initiatives available for planning. Associated events keep their own records but lose their project reference.
+
+      If the initiative has finished, is suspended or has been cancelled, a status update preserves the project and its links. Choose deletion only when the project record itself should be removed. This destructive operation offers no recovery.
     `,
   },
 
@@ -163,6 +231,18 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool only retrieves event information; it does not create, update, or delete events.
     `,
+
+    coordinated: `
+      Search the schedule of NEABI (Center for Afro-Brazilian and Indigenous Studies) for institutional events.
+
+      Supports optional filtering by:
+      - Title: searches events by their title.
+      - Location: filters events by their location.
+      - Event status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
+      - Project ID: retrieves events associated with a specific NEABI project.
+
+      Use the location and status to identify activities relevant to a plan. When coordinating events within a research, extension, teaching or integrated project, the project identifier narrows the agenda to that initiative. Reading the schedule leaves event records unchanged.
+    `,
   },
 
   neabi_get_event: {
@@ -189,6 +269,22 @@ const descriptions: Record<string, ToolDescription> = {
       Use this tool when detailed information about a particular event is needed, especially to understand its schedule, execution status, or relationship with an institutional project.
 
       This tool only retrieves event information; it does not create, update, or delete events.
+    `,
+
+    coordinated: `
+      Inspect an event in the NEABI schedule using its event identifier.
+
+      Requires:
+      - Event ID: the UUID identifying the event.
+
+      Returns event information, including:
+      - Title and description.
+      - Location.
+      - Current status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
+      - Start and end dates.
+      - Associated project ID, when available.
+
+      Use the location and times as a common reference for planning related activities. The status shows the stage of the event and the project identifier, when present, links it to the wider initiative. This inquiry leaves the event unchanged.
     `,
   },
 
@@ -222,6 +318,18 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool creates a new event; it does not update or delete existing events.
     `,
+
+    coordinated: `
+      Register a new institutional event organized or managed by NEABI (Center for Afro-Brazilian and Indigenous Studies). The event record gives people planning related activities a common reference for the schedule and location of a meeting, lecture, workshop or cultural activity.
+
+      Provide a title, description and location, each at least 3 characters long. Give both the start and end as ISO 8601 datetimes with a timezone offset so the schedule identifies the same instants for everyone using the record.
+
+      An event can stand alone. If it belongs to a research, extension, teaching or integrated project, use the UUID of that existing NEABI project to link the event to the corresponding initiative.
+
+      The optional status describes the event's stage. Use PLANNED, IN_PROGRESS, PENDING, COMPLETED or CANCELLED. If omitted, the status defaults to PLANNED.
+
+      This operation creates the event record. It does not change the associated project, update an existing event or delete one.
+    `,
   },
 
   neabi_update_event: {
@@ -254,6 +362,26 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool updates existing event information; it does not create or delete events.
     `,
+
+    coordinated: `
+      Revise a registered event in the NEABI schedule.
+
+      Requires:
+      - Event ID: the UUID identifying the event to update.
+
+      Supports partial updates to:
+      - Project ID: UUID of the associated NEABI project. Can be changed to associate the event with another project.
+      - Title: event title, with at least 3 characters when provided.
+      - Description: event description, with at least 3 characters when provided.
+      - Location: event location, with at least 3 characters when provided.
+      - Status: PLANNED, IN_PROGRESS, PENDING, COMPLETED, or CANCELLED.
+      - Start date: event start date in ISO 8601 datetime format, including timezone offset.
+      - End date: event end date in ISO 8601 datetime format, including timezone offset.
+
+      Only the fields provided in the request are modified. Omitted fields retain their current values.
+
+      The event identifier keeps the revised agenda tied to the same activity. A project link places it within the corresponding initiative. This action neither creates nor deletes events.
+    `,
   },
 
   neabi_delete_event: {
@@ -279,6 +407,17 @@ const descriptions: Record<string, ToolDescription> = {
       - Do not use this tool when the intention is merely to indicate that an event has finished or been cancelled. Use the update operation to change its status instead.
 
       This tool deletes an existing event and does not support recovery through this operation.
+    `,
+
+    coordinated: `
+      Permanently remove an event from the NEABI schedule.
+
+      Requires:
+      - Event ID: the UUID identifying the event to be deleted.
+
+      Check the title, time and location against the event identifier to distinguish this activity from other entries in the NEABI schedule. Consider how removing this reference affects those planning related activities. A linked event will no longer appear among the project's activities. The project itself remains in place.
+
+      If the event has ended or been cancelled, a status update retains the record for those consulting the schedule. Choose deletion only when the event record itself should be removed. This destructive operation offers no recovery.
     `,
   },
 };

@@ -1,10 +1,10 @@
-# Sprint 8 • Proposta para revisão do tratamento `coordinated`
+# Sprint 8 • Tratamento `coordinated`
 
-A matriz é um instrumento de revisão do pesquisador. Somente os textos de descrição aprovados devem chegar ao cliente MCP. A referência inicial é o catálogo de 46 ferramentas do commit `2b30430`, nos tratamentos `concise`, `moderate` e `detailed`. O quarto tratamento está em proposta.
+A matriz é um instrumento de revisão do pesquisador. Somente os textos de descrição aprovados devem chegar ao cliente MCP. A referência inicial é o catálogo de 46 ferramentas do commit `2b30430`, nos tratamentos `concise`, `moderate` e `detailed`. O quarto tratamento usa os mesmos contratos e torna explícitos o responsável, a dependência e a utilidade institucional de cada operação.
 
 ## Como ler a matriz pelo Modelo 3C
 
-Em [O Modelo de Colaboração 3C e a Engenharia de Groupware, Fuks et al., 2002](https://bib-di.inf.puc-rio.br/ftp/pub/docs/techreports/02_17_fuks.pdf), comunicação, coordenação e cooperação são dimensões complementares. As correspondências abaixo são a operacionalização proposta para este experimento.
+Em [O Modelo de Colaboração 3C e a Engenharia de Groupware, Fuks et al., 2002](https://bib-di.inf.puc-rio.br/ftp/pub/docs/techreports/02_17_fuks.pdf), comunicação, coordenação e cooperação são dimensões complementares. As correspondências abaixo são a operacionalização adotada para este experimento.
 
 - **Comunicação** aparece na finalidade e nas informações que identificam e descrevem a demanda. Título, descrição, datas e demais campos tornam a intenção compreensível. Um identificador permite referir-se ao mesmo objeto sem ambiguidade.
 - **Coordenação** aparece no setor responsável, nos limites, nas dependências e no uso do resultado anterior. Indica qual serviço pode produzir o efeito, quando uma ação depende de outra e em que estado o registro precisa estar.
@@ -88,7 +88,7 @@ O setor identifica o módulo que executa a operação. O setor solicitante pode 
 | `assistance_get_application` | Inspecionar uma inscrição | Assistência | Sem mudar o resultado | Inscrição existente | UUID da inscrição | Reúne o registro individual e o edital correspondente |
 | `assistance_update_application_status` | Registrar aprovação, rejeição ou cancelamento | Assistência | Sem alterar o edital ou calcular mérito | Estado atual SUBMITTED. Destino APPROVED, REJECTED ou CANCELLED | UUID da inscrição e estado atual para orientar a mudança | Registra o resultado individual da análise ou cancelamento |
 
-## Três textos propostos para aprovação
+## Exemplos aprovados
 
 Os textos permanecem em inglês como o catálogo. As anotações em português são externas à descrição. Os vínculos são condicionais. Nenhum exemplo prescreve uma sequência fixa de ferramentas.
 
@@ -102,7 +102,7 @@ Give the solicitation a title and a description, each at least 3 characters long
 The library records the solicitation as OPEN. The sector and the library can refer to the same request to track its progress. This operation creates the request only. It does not purchase materials, update an existing solicitation or delete one.
 ```
 
-**Comunicação** — título e descrição expressam a necessidade. **Coordenação** — o setor demandante identifica a origem e a Biblioteca registra o pedido. **Cooperação** — o pedido aberto serve de referência para acompanhar a aquisição. [Contrato](../mcp-server/src/modules/library/dto/create-solicitation.dto.ts) e [referência detailed](../mcp-server/src/modules/library/tools/descriptions.ts#L339).
+**Comunicação** — título e descrição expressam a necessidade. **Coordenação** — o setor demandante identifica a origem e a Biblioteca registra o pedido. **Cooperação** — o pedido aberto serve de referência para acompanhar a aquisição. [Contrato](../mcp-server/src/modules/library/dto/create-solicitation.dto.ts) e [referência detailed](../mcp-server/src/modules/library/tools/descriptions.ts#L526).
 
 ### napne_create_request
 
@@ -116,7 +116,7 @@ If the request concerns a specific assistive technology, use its UUID from the N
 NAPNE records the request as OPEN. The record connects the stated need with any linked resource for follow-up. Creating the request does not allocate equipment, update an existing request or delete one.
 ```
 
-**Comunicação** — o texto e a categoria caracterizam o apoio. **Coordenação** — o NAPNE recebe a demanda e o UUID só é necessário para vincular tecnologia. **Cooperação** — o pedido relaciona necessidade e recurso para acompanhamento, sem prometer alocação. [Contrato](../mcp-server/src/modules/napne/dto/create-request.dto.ts) e [referência detailed](../mcp-server/src/modules/napne/tools/descriptions.ts#L200).
+**Comunicação** — o texto e a categoria caracterizam o apoio. **Coordenação** — o NAPNE recebe a demanda e o UUID só é necessário para vincular tecnologia. **Cooperação** — o pedido relaciona necessidade e recurso para acompanhamento, sem prometer alocação. [Contrato](../mcp-server/src/modules/napne/dto/create-request.dto.ts) e [referência detailed](../mcp-server/src/modules/napne/tools/descriptions.ts#L307).
 
 ### neabi_create_event
 
@@ -132,13 +132,15 @@ The optional status describes the event's stage. Use PLANNED, IN_PROGRESS, PENDI
 This operation creates the event record. It does not change the associated project, update an existing event or delete one.
 ```
 
-**Comunicação** — título, contexto, local e horários identificam a atividade. **Coordenação** — NEABI responde pelo registro e o vínculo usa a identidade do projeto correspondente, quando aplicável. **Cooperação** — a agenda é uma referência reutilizável para planejar outras atividades. [Contrato](../mcp-server/src/modules/neabi/dto/create-event.dto.ts) e [referência detailed](../mcp-server/src/modules/neabi/tools/descriptions.ts#L195).
+**Comunicação** — título, contexto, local e horários identificam a atividade. **Coordenação** — NEABI responde pelo registro e o vínculo usa a identidade do projeto correspondente, quando aplicável. **Cooperação** — a agenda é uma referência reutilizável para planejar outras atividades. [Contrato](../mcp-server/src/modules/neabi/dto/create-event.dto.ts) e [referência detailed](../mcp-server/src/modules/neabi/tools/descriptions.ts#L291).
 
 ## Controle da comparação
 
-Proponho limitar a diferença por par de descrições a 10% de diferença em caracteres após substituir blocos de espaços em branco por um espaço e aparar as pontas. Apresentar também palavras separadas por espaços. A contagem de palavras inclui marcadores isolados das listas originais. Essas medidas não equivalem a tokens do modelo. Ao interpretar latência e qualidade, acompanhe também os tokens de entrada registrados. O formato em parágrafos dos exemplos é editorial. Na aplicação ao catálogo, convém preservar a estrutura visual das listas de `detailed` para reduzir diferenças de formato.
+O limite aprovado é de ±10% sobre os caracteres de cada descrição `detailed` após normalizar sequências de espaços em branco e remover espaços nas pontas. Nos 46 pares, o maior desvio absoluto foi de 8,48% (`neabi_delete_event`). A soma dos comprimentos normalizados é 32.551 em `detailed` e 31.942 em `coordinated` (−1,87%). O controle é individual. Uma descrição longa não compensa outra curta.
 
-| Ferramenta | Palavras em detailed | Palavras propostas | Caracteres em detailed | Caracteres propostos | Variação de caracteres |
+Os três exemplos mantêm os parágrafos aprovados. As outras descrições reaproveitam as listas de campos e restrições da referência quando cabível. A contagem de palavras inclui marcadores isolados. Caracteres e palavras não equivalem a tokens. Considere também os tokens de entrada da Sprint 7 e a diferença de formatação ao interpretar resultados.
+
+| Ferramenta | Palavras em detailed | Palavras coordinated | Caracteres em detailed | Caracteres coordinated | Variação de caracteres |
 |---|---:|---:|---:|---:|---:|
 | `library_create_solicitation` | 93 | 96 | 651 | 618 | −5,1% |
 | `napne_create_request` | 126 | 129 | 815 | 766 | −6,0% |
@@ -146,12 +148,16 @@ Proponho limitar a diferença por par de descrições a 10% de diferença em car
 
 ### Evidências que limitam a interpretação
 
-- [O PATCH da solicitação](../mcp-server/src/modules/library/dto/update-solicitation.dto.ts#L5) exclui `requesterId`. As descrições [moderate e detailed](../mcp-server/src/modules/library/tools/descriptions.ts#L368) sugerem edição desse campo. Preservar os tratamentos históricos implica registrar essa divergência. Não instruir o agente a enviar um campo rejeitado.
+- [O PATCH da solicitação](../mcp-server/src/modules/library/dto/update-solicitation.dto.ts#L5) exclui `requesterId`. As descrições [moderate e detailed](../mcp-server/src/modules/library/tools/descriptions.ts#L563) sugerem edição desse campo. Preservar os tratamentos históricos implica registrar essa divergência. Não instruir o agente a enviar um campo rejeitado.
 - [Criação](../mcp-server/src/modules/neabi/dto/create-project.dto.ts#L14) e [edição](../mcp-server/src/modules/neabi/dto/update-project.dto.ts#L5) de projeto admitem status. A descrição detalhada da edição omite esse parâmetro. A [regra de intervalos](../mcp-server/src/modules/neabi/date-range.ts) exige fim posterior ao início. Não adicionar dicas exclusivas de validação a um tratamento sem registrar a assimetria.
 - Os estados finais impedem mudanças de estado nos serviços de solicitações e pedidos. Os serviços não exigem toda a sequência ilustrada em `detailed`. Uma consulta prévia é uma maneira de obter dados, sem impor uma chamada a mais ao agente.
 - [A listagem de projetos](../mcp-server/src/modules/neabi/tools/descriptions.ts#L6) e [a listagem de inscrições de um edital](../mcp-server/src/modules/student-assistance/tools/descriptions.ts) já contêm linguagem de coordenação em `detailed`. O contraste proposto é a explicitação sistemática de responsabilidades e dependências. Não assumir ausência total desses elementos na linha de base.
 - Os testes automáticos podem comparar o contrato registrado, nomes, parâmetros, anotações e delegação ao cliente. A equivalência semântica essencial exige revisão de cada par. Anotações MCP são indicativos de comportamento e não comprovam por si só permissões na API.
 
-### Próxima etapa após aprovação
+### Controles aplicados e limitações
 
-Adicionar o quarto tratamento ao [tipo compartilhado](../mcp-server/src/modules/common/types/descriptions.type.ts), aos quatro catálogos e ao [gerador do manifesto](scripts/manifest.sh). Verificar no [teste de equivalência](../mcp-server/test/treatments.spec.ts) o conjunto de nomes, schemas, anotações, métodos, parâmetros e retornos simulados de todos os tratamentos. Preservar os hashes históricos e verificar os comprimentos par a par. Revisar separadamente eventuais diferenças funcionais legadas. Não usar prompts, sequências dos cenários ou gabaritos na redação.
+A [suíte de equivalência](../mcp-server/test/treatments.spec.ts) recarrega os módulos para cada tratamento, compara os contratos registrados, verifica o encaminhamento ao cliente simulado e controla o comprimento normalizado. Verifica ainda literais como enumerações, números e formatos de data. As três referências históricas permanecem no [manifesto](src/benchmark/manifest.json). A igualdade de contratos não prova equivalência semântica.
+
+A versão coordenada respeita a exclusão de `requesterId` do PATCH de solicitação. Nas exclusões de projeto e edital, explicita as consequências das chaves estrangeiras documentadas na matriz. Os textos históricos são menos específicos. Essas diferenças devem ser consideradas ao interpretar as três operações. As informações da matriz sobre validações de datas e status descrevem o domínio, mesmo quando não detalhadas no texto de ambos os tratamentos.
+
+Para cada linha, interprete a finalidade e os dados transmitidos como comunicação, o responsável e as dependências como coordenação e o uso do registro como cooperação. O tratamento não modifica o fluxo das APIs e não introduz vínculos automáticos entre setores.

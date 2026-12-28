@@ -33,6 +33,21 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool only retrieves aid call information; it does not create, update, or delete records.
     `,
+
+    coordinated: `
+      Search the calls registered by Student Assistance to identify opportunities for students.
+
+      Supports the following optional filters:
+      - Title: searches aid calls by title, using case-insensitive partial matching.
+      - Modality: filters aid calls by their assistance modality.
+      - Status: filters by OPEN, CLOSED, or SUSPENDED.
+
+      All filters can be combined to narrow down the results.
+
+      Results are ordered by creation date, from newest to oldest.
+
+      Use the title and modality to distinguish similar calls. The status and application dates help identify which opportunity fits a student's inquiry. This search leaves calls unchanged and does not submit an application.
+    `,
   },
 
   assistance_get_aid_call: {
@@ -65,6 +80,24 @@ const descriptions: Record<string, ToolDescription> = {
       Returns a not-found error if no aid call matches the provided UUID.
 
       This tool only retrieves information; it does not modify the aid call.
+    `,
+
+    coordinated: `
+      Inspect one call managed by Student Assistance using the identifier of the selected opportunity.
+
+      Requires:
+      - ID: the UUID of the aid call.
+
+      Returns the aid call information, including:
+      - Title and modality.
+      - Current status: OPEN, CLOSED, or SUSPENDED.
+      - Application opening and closing dates.
+      - Creation and last update timestamps.
+      - Total number of applications associated with the aid call.
+
+      Returns a not-found error if no aid call matches the provided UUID.
+
+      Check the period alongside the status when advising a student about timing. The application count shows demand for this call without deciding any individual case. Reading the call leaves its terms unchanged.
     `,
   },
 
@@ -105,6 +138,28 @@ const descriptions: Record<string, ToolDescription> = {
       Use this tool to register new aid calls and make them available for consultation through the Student Assistance API.
 
       This operation creates a new record; it does not create applications or register students.
+    `,
+
+    coordinated: `
+      Register a new opportunity with Student Assistance.
+
+      Requires the following information:
+      - Title: the aid call title, with at least 3 characters.
+      - Modality: the type of student assistance offered, with at least 3 characters.
+      - Open date: the date when applications become available.
+      - Closing date: the date when applications end.
+
+      Optional field:
+      - Status: OPEN, CLOSED, or SUSPENDED. Defaults to OPEN if not provided.
+
+      Date fields must use YYYY-MM-DD format.
+
+      Validation rules:
+      - The title must contain at least 3 characters.
+      - The modality must contain at least 3 characters.
+      - The closing date must be later than the opening date.
+
+      The modality identifies the support offered and the dates establish a common submission window for students and the sector. Creating the call makes it available for consultation without registering students or submitting applications.
     `,
   },
 
@@ -149,6 +204,33 @@ const descriptions: Record<string, ToolDescription> = {
 
       This operation modifies an existing record; it does not create a new aid call.
     `,
+
+    coordinated: `
+      Revise the terms of a call already registered by Student Assistance.
+
+      Requires:
+      - ID: the UUID of the aid call to update.
+
+      Supports partial updates of the following fields:
+      - Title: the aid call title, with at least 3 characters.
+      - Modality: the type of student assistance offered, with at least 3 characters.
+      - Status: OPEN, CLOSED, or SUSPENDED.
+      - Open date: the date when applications become available.
+      - Closing date: the date when applications end.
+
+      All update fields are optional. Only provided fields are modified; omitted fields retain their current values.
+
+      Date fields must use YYYY-MM-DD format.
+
+      Validation rules:
+      - The title must contain at least 3 characters.
+      - The modality must contain at least 3 characters.
+      - The closing date must remain later than the opening date, considering both updated and existing values.
+
+      Returns a not-found error if no aid call matches the provided UUID.
+
+      Use the call identifier to keep corrections tied to the same opportunity. The revised period and status guide students planning a submission. This action leaves individual applications unchanged and creates no new call.
+    `,
   },
 
   assistance_delete_aid_call: {
@@ -180,6 +262,19 @@ const descriptions: Record<string, ToolDescription> = {
       - Consider checking the aid call and its associated applications before performing this operation.
 
       This tool deletes the aid call; it does not update its status or close its application period.
+    `,
+
+    coordinated: `
+      Permanently remove a call managed by Student Assistance.
+
+      Requires:
+      - ID: the UUID of the aid call to delete.
+
+      Before deletion, the system verifies that the aid call exists.
+
+      Returns a not-found error if no aid call matches the provided UUID.
+
+      Confirm the call identifier against the intended title and modality. Consider the applications associated with this opportunity before deletion. The call connects each submission to the opportunity it concerns. Deleting the call also removes those applications. This is a destructive operation. Closing the submission period or suspending the call instead preserves the records for later consultation.
     `,
   },
 
@@ -222,6 +317,30 @@ const descriptions: Record<string, ToolDescription> = {
 
       This operation creates an application; it does not approve or evaluate the student's eligibility.
     `,
+
+    coordinated: `
+      Register a student's application for a specific call managed by Student Assistance.
+
+      Requires:
+      - Call ID: the UUID of the aid call.
+      - Student ID: the identifier of the student submitting the application.
+
+      Before creating the application, the system validates the following conditions:
+      - The aid call must exist.
+      - The aid call status must be OPEN.
+      - The current date and time must be within the submission period, considering the opening and closing dates.
+      - The student must not have another application for the same aid call, except applications with CANCELLED status.
+
+      Newly created applications automatically receive the SUBMITTED status.
+
+      Possible errors:
+      - Not found: the specified aid call does not exist.
+      - Conflict: the aid call is not open.
+      - Conflict: the current date is outside the submission period.
+      - Conflict: the student already has an active application for this aid call.
+
+      Use the identifier of the intended call to connect the student to the correct opportunity. Submission records the request for review. It does not determine eligibility or grant approval.
+    `,
   },
 
   assistance_list_call_applications: {
@@ -256,6 +375,24 @@ const descriptions: Record<string, ToolDescription> = {
       Returns a not-found error if the specified aid call does not exist.
 
       This tool only retrieves application information; it does not create, evaluate, approve, reject, or modify applications.
+    `,
+
+    coordinated: `
+      Review submissions received for a particular call managed by Student Assistance.
+
+      Requires:
+      - Call ID: the UUID of the aid call.
+
+      Supports the following optional filter:
+      - Status: SUBMITTED, APPROVED, REJECTED, or CANCELLED.
+
+      Results include the application records associated with the specified aid call and are ordered by submission date, from newest to oldest.
+
+      Before retrieving applications, the system verifies that the aid call exists.
+
+      Returns a not-found error if the specified aid call does not exist.
+
+      Use the call reference to keep submissions for different opportunities separate. The records show the volume of applications and their progress through review. This inquiry leaves submissions and decisions unchanged.
     `,
   },
 
@@ -292,6 +429,24 @@ const descriptions: Record<string, ToolDescription> = {
 
       This tool only retrieves application information; it does not create or modify applications.
     `,
+
+    coordinated: `
+      Review one student's submissions across calls managed by Student Assistance.
+
+      Requires:
+      - Student ID: the identifier of the student whose applications should be retrieved.
+
+      Supports the following optional filter:
+      - Status: SUBMITTED, APPROVED, REJECTED, or CANCELLED.
+
+      Each result includes:
+      - Application information, including its ID, status, and submission date.
+      - Associated aid call information, including its UUID, title, and current status.
+
+      Results are ordered by submission date, from newest to oldest.
+
+      Match each submission to the relevant opportunity using the associated call identifier. The application status shows the student's progress separately from the current status of the call. The inquiry leaves all records unchanged.
+    `,
   },
 
   assistance_get_application: {
@@ -326,6 +481,26 @@ const descriptions: Record<string, ToolDescription> = {
       Returns a not-found error if no application matches the provided UUID.
 
       This tool only retrieves information; it does not modify the application.
+    `,
+
+    coordinated: `
+      Inspect an individual submission recorded by Student Assistance.
+
+      Requires:
+      - ID: the UUID of the application.
+
+      Returns the application record, including:
+      - Application UUID.
+      - Associated aid call UUID.
+      - Student identifier.
+      - Current application status.
+      - Submission date.
+      - Creation and last update timestamps.
+      - Complete information about the associated aid call.
+
+      Returns a not-found error if no application matches the provided UUID.
+
+      The application identifier ties the student's submission to its call. Use the record to report the outcome or current stage in the context of that opportunity. This inquiry leaves the submission unchanged.
     `,
   },
 
@@ -368,6 +543,31 @@ const descriptions: Record<string, ToolDescription> = {
       Returns a not-found error if no application matches the provided UUID.
 
       This operation modifies the application status; it does not change the associated aid call.
+    `,
+
+    coordinated: `
+      Record a decision or cancellation for a student application held by Student Assistance.
+
+      Requires:
+      - ID: the UUID of the application to update.
+      - Status: the new application status, which must be one of SUBMITTED, APPROVED, REJECTED, or CANCELLED.
+
+      The system validates the current application status before performing the update.
+
+      Current transition rules:
+      - SUBMITTED -> APPROVED
+      - SUBMITTED -> REJECTED
+      - SUBMITTED -> CANCELLED
+
+      Applications can only be updated when their current status is SUBMITTED.
+
+      Attempts to update an application that is already APPROVED, REJECTED, or CANCELLED result in a conflict error.
+
+      The status cannot be changed back to SUBMITTED.
+
+      Returns a not-found error if no application matches the provided UUID.
+
+      Match the application identifier to the student and call concerned. The updated state records the outcome for subsequent inquiries. This operation changes only the application status and leaves the call unchanged.
     `,
   },
 };

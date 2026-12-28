@@ -103,6 +103,9 @@ it('binds hashes to tool names and content independently of JSON key and catalog
     catalog([{ ...a, inputSchema: { type: 'object' } }]).schemas,
   );
   verifyCatalog('concise', manifest.concise);
+  verifyCatalog('coordinated', manifest.coordinated);
+  expect(() => verifyCatalog('coordinated', manifest.detailed)).toThrow();
+  expect(() => verifyCatalog('detailed', manifest.coordinated)).toThrow();
   expect(() => verifyCatalog('detailed', manifest.moderate)).toThrow();
   expect(() =>
     verifyCatalog('concise', { ...manifest.concise, schemas: 'changed' }),

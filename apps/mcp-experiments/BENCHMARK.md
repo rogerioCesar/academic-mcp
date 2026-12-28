@@ -179,7 +179,7 @@ O primeiro comando repete apenas SC02. O segundo executa 90 tentativas planejada
 
 O cliente preserva o catálogo recebido na ordem original em `tools`. Antes do primeiro reset de cenário confere contagem e hashes das descrições e schemas de entrada contra [manifest.json](src/benchmark/manifest.json). Para o hash, ordena ferramentas pelo nome e chaves dos objetos, preservando arrays e o texto exato. Cada hash inclui os nomes das ferramentas. Divergência interrompe o lote antes da inferência. A pilha também valida a identidade das APIs em cada reset. `--list-tools` continua sendo uma consulta de diagnóstico.
 
-O manifesto vem dos decorators e schemas Zod de entrada do servidor compilado. Para conferir as três referências localmente, com dependências instaladas nos dois módulos, Node 26 e jq, execute:
+O manifesto vem dos decorators e schemas Zod de entrada do servidor compilado. Para conferir as quatro referências localmente, com dependências instaladas nos dois módulos, Node 26 e jq, execute:
 
 ```bash
 npm --prefix apps/mcp-server run build
@@ -190,7 +190,7 @@ npm --prefix apps/mcp-server run build
 )
 ```
 
-Sem diferenças, o código de saída é zero. Revise qualquer mudança de contrato antes de versionar outra referência. O gerador exige descrições distintas e schemas iguais nos três tratamentos. Nunca derive a referência do catálogo observado no experimento.
+Sem diferenças, o código de saída é zero. Revise qualquer mudança de contrato antes de versionar outra referência. O gerador exige descrições distintas e schemas iguais nos quatro tratamentos. Nunca derive a referência do catálogo observado no experimento.
 
 ### Intervalos de medição
 
@@ -219,3 +219,23 @@ Use `run export` em cada JSONL de coleta ou julgamento. A exportação funciona 
 - `.inferences.csv` detalha cada requisição do agente ou do juiz. `.calls.csv` detalha as solicitações MCP por ID e rodada. Tabelas vazias não geram CSV. Valores ausentes ficam em branco. O CSV protege textos iniciados por operadores de fórmula com apóstrofo. O JSON preserva o conteúdo original.
 
 Mantenha no relatório as contagens de `not_started`, `incomplete`, falhas, timeouts e julgamentos inválidos. `complete` indica fechamento do diário, sem implicar aprovação das tarefas. Uma interrupção abrupta durante o chat pode deixar apenas o início da tentativa. Diários antigos preservam os agregados disponíveis e não recebem inferências reconstruídas.
+
+## Tratamento coordinated da Sprint 8
+
+Os quatro tratamentos são `concise`, `moderate`, `detailed` e `coordinated`. O último organiza a descrição em torno de quem responde pela operação, quais dados e vínculos ela exige e como o registro contribui para uma atividade institucional. Consulte a [matriz 3C e os limites da comparação](COORDINATION.md). A matriz é material do pesquisador e fica fora da entrada do agente.
+
+Para comparar `detailed` e `coordinated`, mantenha o modelo e seu digest, a versão do dataset, os cenários, o relógio, os limites e as sementes constantes. A tolerância de ±10% é por descrição em caracteres normalizados. Registre os tokens efetivos e considere o possível efeito da ordem em que os lotes de tratamento foram executados.
+
+### Ativação no ambiente experimental
+
+Após a [preparação da pilha](ISOLATION.md), defina `DESCRIPTION_TYPE=coordinated` em `.env.benchmark` na raiz. Use o mesmo valor no cliente e no servidor. Remova eventuais sobrescritas do terminal. Com o array Bash `compose` do guia, reconstrua o MCP na primeira execução após atualizar o código.
+
+```bash
+unset DESCRIPTION_TYPE
+"${compose[@]}" build mcp-server
+"${compose[@]}" up -d --no-build
+curl -fsS http://127.0.0.1:53000/benchmark/identity | jq -r '.descriptionType'
+npm --prefix apps/mcp-experiments run benchmark -- --list-tools
+```
+
+A listagem confirma a descoberta de ferramentas. A validação dos hashes ocorre antes do primeiro reset de uma coleta. No JSONL, confira o evento `validated` e compare o tratamento e os hashes com o [manifesto](src/benchmark/manifest.json). Para alternar tratamentos usando a mesma imagem, mude a variável e reaplique `up -d --no-build`. As variáveis do servidor são lidas ao iniciar o processo.

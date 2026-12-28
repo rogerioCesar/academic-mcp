@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { globSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -69,6 +69,8 @@ async function registeredTools(mode: DescriptionType) {
 
 it('keeps every registered contract, annotation and client dispatch invariant across treatments', async () => {
   const modes = Object.values(DescriptionType);
+  expect(modes).toEqual(['concise', 'moderate', 'detailed', 'coordinated']);
+  expect(Object.keys(manifest).sort()).toEqual([...modes].sort());
   const variants = [];
   for (const mode of modes) {
     const tools = await registeredTools(mode);
@@ -84,5 +86,47 @@ it('keeps every registered contract, annotation and client dispatch invariant ac
       new Set(versions.map((t) => t.description.trim())).size,
       tool.name,
     ).toBe(modes.length);
+  }
+});
+
+const normalized = (text: string) => text.trim().replace(/\s+/g, ' ');
+
+// Length and literal constraints are controls, not a semantic oracle.
+it('keeps coordinated within 10% of each detailed description and preserves domain literals', async () => {
+  const detailed = await registeredTools(DescriptionType.DETAILED);
+  const coordinated = await registeredTools(DescriptionType.COORDINATED);
+  const literals = (text: string) =>
+    new Set(
+      (text.match(/\b[A-Z][A-Z_]+\b|\b[0-9]+\b/g) ?? []).filter(
+        (token) => !['API', 'ID'].includes(token),
+      ),
+    );
+  for (const [index, tool] of detailed.entries()) {
+    const reference = normalized(tool.description);
+    const candidate = normalized(coordinated[index].description);
+    expect(
+      Math.abs(candidate.length - reference.length) * 10,
+      tool.name,
+    ).toBeLessThanOrEqual(reference.length);
+    expect(literals(candidate), tool.name).toEqual(literals(reference));
+    expect(candidate, tool.name).not.toMatch(
+      /\bsc-?\d+\b|\b\d{10,}\b|\b(?:library|napne|neabi|assistance)_\w+/i,
+    );
+  }
+});
+
+it('matches the approved examples and documents every registered operation once', async () => {
+  const doc = readFileSync('../mcp-experiments/COORDINATION.md', 'utf8');
+  const matrix = doc.split('## Exemplos aprovados')[0];
+  const names = [...matrix.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]);
+  const tools = await registeredTools(DescriptionType.COORDINATED);
+  expect(names.sort()).toEqual(tools.map((t) => t.name).sort());
+  const examples = [...doc.matchAll(/### (\w+)\n\n```text\n([\s\S]*?)\n```/g)];
+  expect(examples).toHaveLength(3);
+  for (const [, name, text] of examples) {
+    expect(
+      normalized(tools.find((t) => t.name === name)!.description),
+      name,
+    ).toBe(normalized(text));
   }
 });
