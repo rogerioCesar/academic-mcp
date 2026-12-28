@@ -14,6 +14,8 @@ for the MCP and Ollama settings. The standalone `--` passes options through npm.
 | `npm --prefix apps/mcp-experiments run benchmark -- --no-judge` | Run the full suite without the semantic judge. |
 | `npm --prefix apps/mcp-experiments run benchmark` | Run the full suite in the original order with deterministic checks. |
 
+The default `core` suite keeps the 30 original scenarios. Use `npm --prefix apps/mcp-experiments run benchmark -- --suite coordination --domain-context` for SC14 and SC31–33. The optional `--domain-context` supplies the same fixed clock and vocabulary in every treatment. Keep this option constant across comparison groups. See the [experiment protocol](BENCHMARK.md#sprint-93--coordenação-intersetorial).
+
 To continue a closed, failed collection after checking the stack, follow the [manual resume procedure](ISOLATION.md#retomada-manual). Use `npm --prefix apps/mcp-experiments run benchmark -- --resume results/UUID.jsonl` alone. This resets the databases for each pending trial and never retries a started trial.
 
 Run the [independent semantic judge](BENCHMARK.md#julgamento-independente) separately on an agent JSONL. The benchmark always defers judgment. The legacy `--no-judge` flag remains accepted.

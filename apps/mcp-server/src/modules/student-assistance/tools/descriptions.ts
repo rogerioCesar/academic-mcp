@@ -259,7 +259,7 @@ const descriptions: Record<string, ToolDescription> = {
       Warning:
       - This operation is destructive.
       - The deletion cannot be treated as a status change or temporary deactivation.
-      - Consider checking the aid call and its associated applications before performing this operation.
+      - Deleting the call also removes all associated applications. Check them before deletion.
 
       This tool deletes the aid call; it does not update its status or close its application period.
     `,

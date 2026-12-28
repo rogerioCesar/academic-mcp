@@ -47,19 +47,30 @@ export function targets(
     .map((row) => String(row.id));
 }
 
-export function includesTitles(events: unknown, description: unknown) {
-  return (
-    Array.isArray(events) &&
-    events.length > 0 &&
-    typeof description === 'string' &&
-    events.every(
-      (row) =>
-        isRecord(row) &&
-        typeof row.title === 'string' &&
-        row.title.trim().length > 0 &&
-        description.includes(row.title),
-    )
-  );
+export function descriptionSources(rule: ExpectedTools) {
+  // SC14 and historical journals predate the general transfer rule.
+  return rule.includeEventTitles
+    ? [{ tool: 'neabi_list_events', field: 'title' as const }]
+    : (rule.descriptionSources ?? []);
+}
+
+export function includesValues(
+  rows: unknown,
+  field: 'title' | 'name',
+  description: unknown,
+) {
+  if (!Array.isArray(rows) || !rows.length || typeof description !== 'string')
+    return false;
+  return rows.every((row) => {
+    if (!isRecord(row)) return false;
+    const value = row[field];
+    if (typeof value !== 'string' || !value.trim()) return false;
+    // A longer identifier such as "Project AB" cannot prove "Project A".
+    const word = String.raw`[\p{L}\p{M}\p{N}_]`;
+    const literal = value.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+    const pattern = '(?<!' + word + ')' + literal + '(?!' + word + ')';
+    return new RegExp(pattern, 'u').test(description);
+  });
 }
 
 // A failed or partial lookup must not change the selection denominator.

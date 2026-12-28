@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { scenarios } from '../scenarios/scenarios.js';
+import { suite } from '../scenarios/suites.js';
 import { hash } from './catalog.js';
 import { schedule } from './plan.js';
 import type { Journal } from './journal.js';
@@ -11,6 +11,12 @@ import type { Journal } from './journal.js';
 const header = z.looseObject({
   type: z.literal('start'),
   runId: z.uuid(),
+  suite: z.string(),
+  protocol: z.looseObject({
+    systemMessage: z.string().nullable(),
+    version: z.string(),
+    contextHash: z.string(),
+  }),
   scenarios: z.array(z.string()).nonempty(),
   orderSeed: z.int().nullable(),
   plan: z
@@ -46,7 +52,10 @@ export function resumePlan(text: string) {
   )
     throw new Error('Expected a failed collection from one run');
 
-  const selected = scenarios.filter((s) => start.scenarios.includes(s.id));
+  const activeSuite = suite(start.suite);
+  const selected = activeSuite.scenarios.filter((s) =>
+    start.scenarios.includes(s.id),
+  );
   const offset = start.plan[0].order - 1;
   if (
     !selected.length ||
@@ -113,6 +122,8 @@ export function resumePlan(text: string) {
     datasetVersion,
   };
   return {
+    suite: activeSuite,
+    withContext: start.protocol.systemMessage !== null,
     plan: plan.slice(count),
     scenarios: start.scenarios,
     orderSeed: start.orderSeed,

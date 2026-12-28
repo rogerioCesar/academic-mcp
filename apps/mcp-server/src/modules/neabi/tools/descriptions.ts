@@ -104,7 +104,7 @@ const descriptions: Record<string, ToolDescription> = {
 
       Use this tool to register institutional projects involving teaching, research, extension, or integrated activities related to NEABI's objectives.
 
-      The project is created with its initial status according to the API's business rules.
+      The optional status can be PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED or CANCELLED. It defaults to PLANNING.
 
       This tool creates a project; it does not update or delete existing projects.
     `,
@@ -119,7 +119,7 @@ const descriptions: Record<string, ToolDescription> = {
       - Start date: project execution start date in YYYY-MM-DD format.
       - End date: project execution end date in YYYY-MM-DD format.
 
-      Describe the initiative and its execution period so related activities can refer to the same project. Its identifier can link events to this initiative. The initial status follows the API's project rules. Registration creates a project and leaves existing projects unchanged.
+      Describe the initiative and its execution period so related activities can refer to the same project. Its identifier can link events to this initiative. The optional status can be PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED or CANCELLED. It defaults to PLANNING. Registration creates a project and leaves existing projects unchanged.
     `,
   },
 
@@ -128,7 +128,7 @@ const descriptions: Record<string, ToolDescription> = {
 
     moderate: `
       Updates an existing NEABI project.
-      Allows partial changes to its title, description, type, start date, and end date.
+      Allows partial changes to its title, description, type, status, start date, and end date.
       Only the fields provided in the request are modified.
     `,
 
@@ -141,6 +141,7 @@ const descriptions: Record<string, ToolDescription> = {
       - Title: project title, with at least 3 characters when provided.
       - Description: project description, with at least 3 characters when provided.
       - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Project status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
       - Start date: project execution start date in YYYY-MM-DD format.
       - End date: project execution end date in YYYY-MM-DD format.
 
@@ -160,6 +161,7 @@ const descriptions: Record<string, ToolDescription> = {
       - Title: project title, with at least 3 characters when provided.
       - Description: project description, with at least 3 characters when provided.
       - Project type: RESEARCH, EXTENSION, TEACH, or INTEGRATED.
+      - Project status: PLANNING, IN_PROGRESS, COMPLETED, SUSPENDED, or CANCELLED.
       - Start date: project execution start date in YYYY-MM-DD format.
       - End date: project execution end date in YYYY-MM-DD format.
 
@@ -188,7 +190,7 @@ const descriptions: Record<string, ToolDescription> = {
       Important considerations:
       - This is a destructive operation.
       - Verify that the correct project has been identified before proceeding.
-      - Check whether associated events or other records may be affected by the deletion, according to the API's deletion rules.
+      - Associated events keep their own records but lose their project reference.
       - Do not use this tool when the intention is merely to mark a project as completed, suspended, or cancelled. Use an appropriate update operation instead.
 
       This tool deletes an existing project and does not support recovery through this operation.

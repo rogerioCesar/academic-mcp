@@ -15,6 +15,12 @@ export function readRuns(text: string) {
   let agent:
     { scenario: Scenario; raw: Raw; referenceTime: string } | undefined;
   let metadata: Partial<Trial> & { datasetVersion?: string } = {};
+  let design: {
+    suite?: string;
+    suiteVersion?: string;
+    protocol?: unknown;
+    manifestVersion?: string;
+  } = {};
   let planned: number | undefined;
   let resumedFrom: unknown;
   let descriptionType: string | undefined;
@@ -26,6 +32,8 @@ export function readRuns(text: string) {
       throw new Error('Unknown or mixed journal');
     runId = row.runId;
     if (row.type === 'start') {
+      const { suite, suiteVersion, protocol, manifestVersion } = row;
+      design = { suite, suiteVersion, protocol, manifestVersion };
       descriptionType = row.descriptionType;
       planned = row.plan?.length;
       resumedFrom = row.resumedFrom;
@@ -89,14 +97,15 @@ export function readRuns(text: string) {
     }
   }
   if (!results.length) throw new Error('No complete agent records');
-  return { runId, descriptionType, results, planned, resumedFrom };
+  return { runId, descriptionType, results, planned, resumedFrom, design };
 }
 
 export function replay(text: string) {
-  const { runId, descriptionType, results, planned, resumedFrom } =
+  const { runId, descriptionType, results, planned, resumedFrom, design } =
     readRuns(text);
   return {
     runId,
+    ...design,
     descriptionType,
     resumedFrom,
     selectionSummary: summarizeEvaluations(

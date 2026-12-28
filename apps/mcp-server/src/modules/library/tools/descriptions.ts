@@ -565,7 +565,7 @@ const descriptions: Record<string, ToolDescription> = {
 
     moderate: `
       Updates an existing library purchase solicitation.
-      Allows partial changes to its title, description, requesting sector, and requester.
+      Allows partial changes to its title, description, and requesting sector.
       Only the fields provided in the request are modified.
     `,
 
@@ -578,7 +578,6 @@ const descriptions: Record<string, ToolDescription> = {
       - Title: solicitation title, with at least 3 characters when provided.
       - Description: solicitation description, with at least 3 characters when provided.
       - Requesting sector: sector responsible for the solicitation, with at least 1 character when provided.
-      - Requester ID: identifier of the user responsible for the solicitation.
 
       Only the fields provided in the request are modified. Omitted fields retain their current values.
 
@@ -623,7 +622,7 @@ const descriptions: Record<string, ToolDescription> = {
       - The solicitation does not exist.
       - The solicitation is in a final status (FULFILLED, REJECTED, or CANCELLED), since final statuses cannot be changed.
 
-      Use this tool to move acquisition requests through their review workflow, from OPEN to UNDER_REVIEW, and finally to FULFILLED, REJECTED, or CANCELLED.
+      For example, an acquisition request can move from OPEN to UNDER_REVIEW and then to FULFILLED, REJECTED or CANCELLED.
 
       This tool only changes the solicitation status; it does not modify other solicitation information.
     `,

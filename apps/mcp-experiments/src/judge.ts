@@ -111,6 +111,7 @@ async function main() {
   const journal = await createJournal(dirname(path));
   try {
     await journal.append('judge_start', {
+      ...source.design,
       sourceRunId: source.runId,
       descriptionType: source.descriptionType,
       plan: source.results
@@ -123,6 +124,7 @@ async function main() {
       timeoutMs: judge.timeoutMs,
       generation: judge.settings,
       ...(await environment()),
+      sourceManifestVersion: source.design?.manifestVersion,
     });
     const loaded = await fetch(new URL('/api/ps', host), {
       signal: AbortSignal.timeout(10000),

@@ -13,7 +13,8 @@ import { queryIssues } from './queries.js';
 import { evidence, precedes, type Call, type Evidence } from './evidence.js';
 import {
   binding,
-  includesTitles,
+  descriptionSources,
+  includesValues,
   targets,
   referenceTargets,
 } from './dependencies.js';
@@ -45,6 +46,7 @@ function evaluatePath(
     data = new Dimension(),
     conditions = new Dimension(),
     opportunities = new Dimension(),
+    transfers = new Dimension(),
     completion = new Dimension();
   const repetitions = new Dimension();
   const previous = new Set<string>();
@@ -131,7 +133,9 @@ function evaluatePath(
     }
     const dependencies = new Set(tool.after ?? []);
     if (from) dependencies.add(from.tool);
-    if (tool.includeEventTitles) dependencies.add('neabi_list_events');
+    const inputs = descriptionSources(tool);
+    const carried = new Set<string>();
+    for (const input of inputs) dependencies.add(input.tool);
     const successes: Evidence[] = [];
     for (const e of requests) {
       const call = e.call;
@@ -157,15 +161,25 @@ function evaluatePath(
           issue + ': unverified ' + from.field,
         );
       }
-      if (tool.includeEventTitles) {
-        const events = proof
-          .get('neabi_list_events')
-          ?.findLast((p) => precedes(p, e));
-        linked =
-          data.check(
-            includesTitles(events?.output, call.arguments.description),
-            issue + ': missing event titles',
-          ) && linked;
+      for (const input of inputs) {
+        const prior = proof.get(input.tool)?.findLast((p) => precedes(p, e));
+        const present = data.check(
+          includesValues(
+            prior?.output,
+            input.field,
+            call.arguments.description,
+          ),
+          issue + ': unverified ' + input.field + ' from ' + input.tool,
+        );
+        linked = present && linked;
+        // Score each source separately, even if a different source was omitted.
+        if (
+          present &&
+          variant &&
+          e.success &&
+          confirmed(call.name, call.arguments, e.output)
+        )
+          carried.add(input.tool);
       }
       const correct = args.check(
         Boolean(variant) && (!from || linked),
@@ -202,6 +216,11 @@ function evaluatePath(
       const duplicateWrite =
         /_create_|_submit_/.test(name) &&
         requests.filter((e) => e.success).length > 1;
+      for (const input of inputs)
+        transfers.check(
+          !duplicateWrite && carried.has(input.tool),
+          input.tool + ' -> ' + name + ': missing or duplicated transfer',
+        );
       const fulfilled = successes.length > 0 && !duplicateWrite;
       if (dependencies.size || when)
         opportunities.check(fulfilled, name + ': missing coordinated result');
@@ -233,6 +252,7 @@ function evaluatePath(
     dataDependencies: data.result(),
     conditionalOperations: { ...conditions.result(), unobserved },
     coordinationOpportunities: opportunities.result(),
+    intersectorTransfers: transfers.result(),
     coordination: {
       passed: coordination.length
         ? !coordination.some((d) => d.issues.length)

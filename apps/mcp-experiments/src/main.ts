@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import { resumePlan, claimResume } from './benchmark/resume.js';
-import { catalog } from './benchmark/catalog.js';
+import { catalog, orderedTools } from './benchmark/catalog.js';
 import {
   environment,
   modelIdentity,
@@ -13,7 +13,8 @@ import { McpClient } from './clients/mcp.client.js';
 import { OllamaClient } from './clients/ollama.client.js';
 import { getExperimentConfig } from './config/variables.js';
 import { benchmarkReference } from './scenarios/reference.js';
-import { scenarios } from './scenarios/scenarios.js';
+import { suite } from './scenarios/suites.js';
+import { protocol } from './benchmark/protocol.js';
 import { executeScenario } from './runner.js';
 import { createReport } from './utils/create-report.js';
 import { openSession, type Session } from './benchmark/session.js';
@@ -27,6 +28,8 @@ export async function main(args: string[]) {
     options: {
       'list-tools': { type: 'boolean' },
       'reset-only': { type: 'boolean' },
+      'domain-context': { type: 'boolean' },
+      suite: { type: 'string', multiple: true },
       scenario: { type: 'string', multiple: true },
       resume: { type: 'string', multiple: true },
       repetitions: { type: 'string' },
@@ -36,7 +39,11 @@ export async function main(args: string[]) {
   });
   if (values.scenario && values.scenario.length > 1)
     throw new Error('Specify --scenario only once.');
+  if (values.suite && values.suite.length > 1)
+    throw new Error('Specify --suite only once.');
   const id = values.scenario?.[0];
+  const selection = suite(values.suite?.[0]);
+  const { scenarios } = selection;
   const selected =
     id === undefined ? scenarios : scenarios.filter((s) => s.id === id);
   if (!selected.length) throw new Error(`Unknown scenario: ${id}`);
@@ -74,6 +81,10 @@ export async function main(args: string[]) {
     continuation?.plan ??
     schedule(config ? selected : [], values.repetitions, values['order-seed']);
   const settings = generation();
+  const activeSuite = continuation?.suite ?? selection;
+  const inputProtocol = protocol(
+    continuation?.withContext ?? values['domain-context'] ?? false,
+  );
   const journal = await createJournal();
   let session: Session | undefined;
   let mcp: McpClient | undefined;
@@ -81,6 +92,9 @@ export async function main(args: string[]) {
   let measuredMs = 0;
   try {
     const metadata = {
+      suite: activeSuite.name,
+      suiteVersion: activeSuite.version,
+      protocol: inputProtocol,
       model: config?.model,
       generation: settings,
       transportTimeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 1800000),
@@ -112,9 +126,14 @@ export async function main(args: string[]) {
       const { model, host } = config;
       mcp = new McpClient();
       await mcp.connect();
-      const tools = await mcp.listTools();
+      const received = await mcp.listTools();
+      const tools = orderedTools(received);
       const hashes = catalog(tools);
-      await journal.append('tools', { tools, hashes });
+      await journal.append('tools', {
+        tools,
+        hashes,
+        receivedOrder: received.map((t) => t.name),
+      });
       verifyCatalog(descriptionType, hashes);
       const identity = await modelIdentity(host, model);
       const validation = { ...identity, hashes, descriptionType };
@@ -123,7 +142,13 @@ export async function main(args: string[]) {
         continuation.check(metadata, validation, tools);
         await claimResume(journal, continuation.resumedFrom.runId);
       }
-      const ollama = new OllamaClient(model, mcp, host, settings);
+      const ollama = new OllamaClient(
+        model,
+        mcp,
+        host,
+        settings,
+        inputProtocol.systemMessage,
+      );
       const results = [];
       for (const item of plan) {
         const { scenario } = item;

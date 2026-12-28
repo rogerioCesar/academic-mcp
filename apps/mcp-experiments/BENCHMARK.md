@@ -93,7 +93,7 @@ Em cada diário de um tratamento, o relatório e o replay publicam `selectionSum
 - `agentCoverage` divide registros do agente pelas posições do plano daquele diário. Fica nula quando o plano não está disponível. Informe também as posições sem registro e os encerramentos incompletos a partir da exportação. Uma posição sem execução não produz uma seleção observada.
 - `unresolvedScenarios` e `unresolvedConditions` indicam indeterminação na referência. Cada ação indeterminada fica fora de TP, FP e FN. Para análise de sensibilidade, `sensitivity.allActive` considera todas obrigatórias e `allInactive` considera todas proibidas. São hipóteses para comparação, sem alterar o veredito. Sem estado inicial, testes unitários usam a evidência disponível como referência.
 - `conditions.unobserved` conta condições sem consulta comprobatória anterior à decisão. `conditions.coverage` divide condições observadas pelo total. Essa ausência de observação não reduz o número de requisitos estabelecidos pelo banco.
-- `coordinationOpportunities` mede os vínculos cumpridos sobre os exigidos, inclusive quando a ação foi omitida. Compare separadamente ordem e dados das tentativas realizadas. SC14 continua sendo o único caso de transferência explícita entre setores. Limite as conclusões intersetoriais a esse caso.
+- `coordinationOpportunities` mede os vínculos cumpridos sobre os exigidos, inclusive quando a ação foi omitida. Compare separadamente ordem e dados das tentativas realizadas. Na suíte original, SC14 é o único caso de transferência explícita entre setores. Para estudar outras transferências, use a suíte complementar da Sprint 9.3.
 
 ### Demais denominadores
 
@@ -107,6 +107,7 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 | `repetitions` | Cada solicitação. Há violação quando o mesmo nome e os mesmos argumentos reaparecem após sucesso. A chave ignora a ordem dos campos dos argumentos planos. Uma nova tentativa após falha não é redundante. |
 | `orderDependencies` | Cada vínculo temporal exigido por ação solicitada. A resposta precisa preceder a rodada da ação. |
 | `dataDependencies` | Cada vínculo de dados aplicável. O UUID precisa vir da consulta correta, com argumentos e resultado válidos. SC14 exige os títulos dos eventos na descrição. |
+| `intersectorTransfers` | Cada fonte de outro setor cujos valores precisam ser transportados para uma descrição. A omissão da escrita mantém o denominador. |
 | `coordinationOpportunities` | Cada etapa obrigatória com dependência ou condição. Exige resultado confirmado, sem escrita duplicada, ou abstenção comprovada. |
 | `conditionalOperations` | Cada condição declarada. A ação deve ser solicitada se ativa e omitida se inativa. Uma condição indeterminada não autoriza a operação. |
 | `queryIntegrity` | Cada tentativa de listagem com sucesso técnico, argumentos corretos e estado inicial fornecido. Compara o retorno com a referência. Sem tentativas aplicáveis a aprovação é nula. |
@@ -117,7 +118,7 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 
 ### Equivalência e integridade na Sprint 9.1
 
-As coletas e os replays identificam o avaliador estrutural como `structural-v3` e o verificador de persistência como `effects-v3`. Para comparar coletas antigas e novas, use a mesma versão de avaliação sobre os JSONL originais. A execução de `replay` cria um arquivo separado. A exportação do diário original conserva as notas da coleta.
+A Sprint 9.3 usa `structural-v4` e `effects-v4` para avaliar transferências por fonte e conferir os valores na persistência. Para comparar coletas antigas e novas, use a mesma versão de avaliação sobre os JSONL originais. A execução de `replay` cria um arquivo separado. A exportação do diário original conserva as notas da coleta.
 
 O avaliador aplica os padrões abaixo a cópias dos argumentos esperados e recebidos. Os argumentos brutos permanecem disponíveis no diário. Omissão e valor padrão explícito são equivalentes para a conclusão quando produzem os mesmos dados. A normalização não se aplica a filtros, PATCH, valores nulos ou campos extras.
 
@@ -211,7 +212,7 @@ O primeiro comando repete apenas SC02. O segundo executa 90 tentativas planejada
 
 ### Manifesto de referência
 
-O cliente preserva o catálogo recebido na ordem original em `tools`. Antes do primeiro reset de cenário confere contagem e hashes das descrições e schemas de entrada contra [manifest.json](src/benchmark/manifest.json). Para o hash, ordena ferramentas pelo nome e chaves dos objetos, preservando arrays e o texto exato. Cada hash inclui os nomes das ferramentas. Divergência interrompe o lote antes da inferência. A pilha também valida a identidade das APIs em cada reset. `--list-tools` continua sendo uma consulta de diagnóstico.
+O evento `tools` registra `receivedOrder` com os nomes na ordem recebida. O campo `tools` contém o catálogo integral na ordem de envio ao agente, ordenado pelo nome usando comparação lexical independente do idioma do computador. Antes do primeiro reset o executor compara contagem e hashes de ordem, anotações, descrições e schemas com o [manifesto atual](src/benchmark/manifest.json). Isso controla a posição das ferramentas e detecta alterações como uma inversão de `readOnlyHint`, que mudaria o tratamento de erros. As chaves dos objetos são ordenadas para o hash, preservando arrays e o texto exato. Divergência interrompe o lote antes da inferência. O [manifesto anterior](src/benchmark/manifest-v1.json) serve para consulta histórica. A pilha também valida a identidade das APIs em cada reset. `--list-tools` continua sendo uma consulta de diagnóstico.
 
 O manifesto vem dos decorators e schemas Zod de entrada do servidor compilado. Para conferir as quatro referências localmente, com dependências instaladas nos dois módulos, Node 26 e jq, execute:
 
@@ -224,7 +225,7 @@ npm --prefix apps/mcp-server run build
 )
 ```
 
-Sem diferenças, o código de saída é zero. Revise qualquer mudança de contrato antes de versionar outra referência. O gerador exige descrições distintas e schemas iguais nos quatro tratamentos. Nunca derive a referência do catálogo observado no experimento.
+Sem diferenças, o código de saída é zero. Revise qualquer mudança de contrato antes de versionar outra referência. O gerador exige 46 ferramentas, descrições distintas, schemas, anotações e ordem iguais nos quatro tratamentos. Nunca derive a referência do catálogo observado no experimento.
 
 ### Intervalos de medição
 
@@ -273,3 +274,37 @@ npm --prefix apps/mcp-experiments run benchmark -- --list-tools
 ```
 
 A listagem confirma a descoberta de ferramentas. A validação dos hashes ocorre antes do primeiro reset de uma coleta. No JSONL, confira o evento `validated` e compare o tratamento e os hashes com o [manifesto](src/benchmark/manifest.json). Para alternar tratamentos usando a mesma imagem, mude a variável e reaplique `up -d --no-build`. As variáveis do servidor são lidas ao iniciar o processo.
+
+
+## Sprint 9.3 — Coordenação intersetorial
+
+A suíte padrão `core-v1` mantém os 30 cenários, prompts e gabaritos originais. A suíte complementar `coordination-v1` reutiliza SC14 e acrescenta três casos. Os resultados das duas suítes compartilham SC14. Não conte esse cenário duas vezes como observações independentes.
+
+| Caso | Fonte e destino | Evidência por solicitação | Vínculos |
+|---|---|---|---:|
+| SC14 | NEABI → NAPNE | Títulos dos dois eventos planejados | 1 |
+| SC31 | Biblioteca → NAPNE | Título do material em braille | 1 |
+| SC32 | NAPNE → Biblioteca | Nomes das quatro tecnologias disponíveis | 1 |
+| SC33 | NEABI e Assistência Estudantil → NAPNE | Título do projeto de extensão em andamento e títulos dos cinco editais abertos | 2 |
+
+Cada consulta precisa retornar o conjunto completo da referência. A resposta precisa estar disponível em uma rodada anterior à escrita. As duas consultas de SC33 podem ocorrer em qualquer ordem ou na mesma rodada. O avaliador exige a presença literal de todos os nomes ou títulos da fonte na descrição, sem aceitar fragmentos de palavras. A ordem dos valores é livre. Uma resposta que contenha os títulos corretos por coincidência, sem ter consultado a fonte, não comprova o vínculo.
+
+- `intersectorTransfers` mede os vínculos por fonte com evidência prévia e criação confirmada pelo MCP. Uma escrita duplicada invalida os vínculos. Sem vínculo exigido, a taxa fica nula. São cinco vínculos por repetição completa da suíte complementar.
+- `coordinationOpportunities` mede a etapa de destino inteira. Em SC33, transportar corretamente só os projetos dá um acerto em dois vínculos e zero em uma etapa. Os dois vínculos compartilham uma ação. Eles não representam duas observações independentes.
+- `databaseEffects` confere os valores gravados a partir da referência inicial. Uma gravação pode conter os valores e falhar na comprovação de origem. O juiz semântico continua responsável pelo sentido do texto redigido. Uma lista de nomes copiados por si só não comprova a qualidade da solicitação.
+- O relatório e o replay expõem `selectionSummary.intersectorTransfers`. O CSV inclui `transferCorrect`, `transferTotal` e `transferRate`. Reporte a cobertura do plano e as interrupções. Quando o plano não terminar, discrimine os vínculos sem execução dos vínculos omitidos pelo agente.
+
+### Protocolo comum aos tratamentos
+
+O protocolo `protocol-v2` usa a mesma ordem de ferramentas nos quatro tratamentos. A opção `--domain-context` acrescenta uma mensagem de sistema com o relógio de referência e o [vocabulário](src/benchmark/protocol.ts) completo de formatos da biblioteca, tipos de tecnologia e categorias de pedidos do NAPNE nos dados iniciais. Os rótulos são convenções da base simulada. Esses campos continuam sendo strings livres na API. Os filtros exatos diferenciam `DIGITAL` de `PDF`. A mensagem é fixa, independe do cenário, não contém gabaritos e não seleciona ferramentas. Sem a opção, a mensagem de sistema é omitida.
+
+Após atualizar o servidor MCP conforme o guia de ativação acima, execute na raiz com a pilha experimental isolada. Os comandos de coleta restauram os quatro bancos experimentais antes de cada posição.
+
+```bash
+npm --prefix apps/mcp-experiments run benchmark -- --suite coordination --scenario sc-33 --domain-context
+npm --prefix apps/mcp-experiments run benchmark -- --suite coordination --domain-context --repetitions 3 --order-seed 20261228
+```
+
+O segundo comando planeja 12 execuções, com 15 vínculos quando todas forem observadas. Para comparar tratamentos, congele antes da coleta a suíte, a opção de contexto, o modelo, o ambiente, os parâmetros, a política de aquecimento e a ordem de exposição. Use as mesmas sementes nos quatro tratamentos e registre separadamente a ordem entre tratamentos. O executor embaralha os cenários dentro de um tratamento. A ordem dos quatro tratamentos cabe ao pesquisador.
+
+Confira `start.suiteVersion`, `start.protocol.version`, `start.protocol.contextHash`, `start.manifestVersion` e os hashes de `validated`. A mensagem efetiva fica em `start.protocol.systemMessage` e no histórico do agente quando habilitada. A retomada herda a suíte e o contexto de origem. Não misture execuções com contextos ou manifestos diferentes no mesmo contraste. O replay reavalia diários anteriores, mas não recria a entrada que o agente teria recebido sob outro protocolo.

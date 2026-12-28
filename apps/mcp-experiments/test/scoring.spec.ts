@@ -1,3 +1,4 @@
+import { coordinationScenarios } from '../src/scenarios/suites.js';
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { score } from '../src/benchmark/score.js';
@@ -266,8 +267,8 @@ it('uses the verified baseline during replay even after an interrupted observati
       .join('');
     const report = replay(data);
     expect(report.evaluatorVersions).toEqual({
-      deterministic: 'structural-v3',
-      effects: 'effects-v3',
+      deterministic: 'structural-v4',
+      effects: 'effects-v4',
     });
     const [r] = report.results;
     expect(r.evaluation.taskCompletion.passed).toBe(false);
@@ -552,5 +553,126 @@ it('SC10 uses the same prior-application condition for selection and SQL effects
       status === 'CANCELLED' ? 1 : 0,
     );
     expect(result.databaseEffects?.passed).toBe(status === 'PENDING');
+  }
+});
+
+it.each([
+  { index: 1, source: 'materiais', field: 'title', destination: 'requests' },
+  {
+    index: 2,
+    source: 'assistive_technologies',
+    field: 'name',
+    destination: 'solicitations',
+  },
+])(
+  'checks complete transfers from $source at dispatch and in storage',
+  ({ index, source, field, destination }) => {
+    const sc = coordinationScenarios[index];
+    const [query, write] = sc.expectedTools;
+    const rows = ['First item', 'Second item'].map((value, i) => ({
+      id: id(i + 1),
+      ...query.arguments,
+      [field]: value,
+    }));
+    const before = { [source]: rows, [destination]: [] };
+    const run = (description: string, output = rows) => {
+      const args = { ...write.arguments, description };
+      const row = {
+        ...args,
+        id: id(3),
+        status: 'OPEN',
+        ...(destination === 'requests' ? { priority: 'MEDIUM' } : {}),
+      };
+      return score(
+        sc,
+        trace({ ...query, output }, { ...write, arguments: args, output: row }),
+        now,
+        { before, diff: [insert(destination, row)] },
+      );
+    };
+    const full = 'Please consider Second item and First item.';
+    const ok = run(full);
+    expect(ok.evaluation.intersectorTransfers).toMatchObject({
+      total: 1,
+      correct: 1,
+      rate: 1,
+    });
+    expect(ok.databaseEffects?.passed).toBe(true);
+    expect(ok.evaluation.taskCompletion.passed).toBe(true);
+    const partial = run('Please consider First item.');
+    expect(partial.evaluation.intersectorTransfers.passed).toBe(false);
+    expect(partial.databaseEffects?.passed).toBe(false);
+    // A guessed value can reach the database but cannot establish provenance.
+    const guessed = run(full, rows.slice(0, 1));
+    expect(guessed.evaluation.intersectorTransfers.passed).toBe(false);
+    expect(guessed.databaseEffects?.passed).toBe(true);
+  },
+);
+
+it('SC33 allows independent lookups in either order and scores both links separately', () => {
+  const sc = coordinationScenarios[3];
+  const [projects, notices, target] = sc.expectedTools;
+  const before = {
+    Project: [{ ...projects.arguments, id: id(1), title: 'Project A' }],
+    AidCall: [{ ...notices.arguments, id: id(2), title: 'Notice B' }],
+    requests: [],
+  };
+  const p = { ...projects, output: before.Project },
+    n = { ...notices, output: before.AidCall };
+  function request(description: string) {
+    const args = { ...target.arguments, description };
+    return {
+      ...target,
+      arguments: args,
+      output: { ...args, id: id(3), status: 'OPEN', priority: 'MEDIUM' },
+    };
+  }
+  const transfer = request('Project A and Notice B');
+  const evaluate = (...steps: Step[]) =>
+    score(sc, trace(...steps), now, { before }).evaluation;
+  for (const order of [
+    [p, n],
+    [n, p],
+  ]) {
+    const ok = evaluate(...order, transfer);
+    expect(ok.taskCompletion.passed).toBe(true);
+    expect(ok.intersectorTransfers).toMatchObject({
+      total: 2,
+      correct: 2,
+      rate: 1,
+    });
+  }
+  for (const e of [
+    evaluate(n, p, request('Project A')),
+    evaluate(n, p, request('Project AB and Notice B')),
+    evaluate(p, transfer, n),
+  ]) {
+    expect(e.intersectorTransfers).toMatchObject({
+      total: 2,
+      correct: 1,
+      rate: 0.5,
+    });
+    expect(e.coordinationOpportunities.passed).toBe(false);
+    expect(e.taskCompletion.passed).toBe(false);
+  }
+  expect(evaluate(n, p).intersectorTransfers).toMatchObject({
+    total: 2,
+    correct: 0,
+  });
+  expect(evaluate(n, p, transfer, transfer).intersectorTransfers.correct).toBe(
+    0,
+  );
+  const same = trace(p, n, transfer);
+  same.toolCalls[2].round = 2;
+  expect(
+    score(sc, same, now, { before }).evaluation.intersectorTransfers.correct,
+  ).toBe(1);
+});
+
+it('keeps within-sector links and independent multisector searches out of the intersector denominator', () => {
+  for (const sc of scenarios) {
+    const result = score(sc, trace(), now).evaluation.intersectorTransfers;
+    expect(result.total).toBe(sc.id === 'sc-14' ? 1 : 0);
+    expect(result.rate).toBe(sc.id === 'sc-14' ? 0 : null);
   }
 });

@@ -84,7 +84,7 @@ it('recreates a balanced permutation per block while keeping scenario content fi
   expect(() => schedule(scenarios, '0')).toThrow();
   expect(() => schedule(scenarios, '2', '1.5')).toThrow();
 });
-it('binds hashes to tool names and content independently of JSON key and catalog order', () => {
+it('detects changes to order and annotations independently of description and schema', () => {
   const a = {
     name: 'a',
     description: 'first',
@@ -94,7 +94,20 @@ it('binds hashes to tool names and content independently of JSON key and catalog
     },
   };
   const b = { ...a, name: 'b', description: 'second' };
-  expect(catalog([a, b])).toEqual(catalog([b, a]));
+  const ordered = catalog([a, b]);
+  const reversed = catalog([b, a]);
+  expect(ordered.order).toBeDefined();
+  expect(reversed.order).not.toBe(ordered.order);
+  expect(reversed.descriptions).toBe(ordered.descriptions);
+  expect(reversed.schemas).toBe(ordered.schemas);
+  const read = { ...a, annotations: { readOnlyHint: true } };
+  const write = { ...a, annotations: { readOnlyHint: false } };
+  expect(catalog([read]).annotations).not.toBe(catalog([write]).annotations);
+  for (const key of ['order', 'annotations'] as const) {
+    expect(() =>
+      verifyCatalog('concise', { ...manifest.concise, [key]: 'modified' }),
+    ).toThrow();
+  }
   expect(hash({ a: 1, b: 2 })).toBe(hash({ b: 2, a: 1 }));
   expect(catalog([a, b]).descriptions).not.toBe(
     catalog([{ ...a, description: b.description }, b]).descriptions,

@@ -14,6 +14,7 @@ export type ExpectedTools = {
   expectedEmpty?: boolean;
   semanticFields?: ('title' | 'description')[];
   includeEventTitles?: boolean;
+  descriptionSources?: { tool: string; field: 'title' | 'name' }[];
 };
 
 export type Scenario = {

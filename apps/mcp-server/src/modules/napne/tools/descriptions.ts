@@ -367,7 +367,7 @@ const descriptions: Record<string, ToolDescription> = {
       - The request does not exist.
       - The request is in a final status (COMPLETED or CANCELLED), since final statuses cannot be changed.
 
-      Use this tool to move accessibility support requests through their workflow, from OPEN to UNDER_REVIEW, then IN_PROGRESS, and finally COMPLETED or CANCELLED.
+      For example, a support request can move from OPEN to UNDER_REVIEW, then IN_PROGRESS and finally COMPLETED or CANCELLED.
 
       This tool only changes the request status; it does not modify other request information.
     `,

@@ -4,7 +4,10 @@ import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { DescriptionType } from '../src/modules/common/types/descriptions.type.js';
-import { catalog } from '../../mcp-experiments/src/benchmark/catalog.js';
+import {
+  catalog,
+  orderedTools,
+} from '../../mcp-experiments/src/benchmark/catalog.js';
 import manifest from '../../mcp-experiments/src/benchmark/manifest.json' with { type: 'json' };
 
 afterEach(() => {
@@ -50,6 +53,7 @@ async function registeredTools(mode: DescriptionType) {
         tools.push({
           name: options.name as string,
           description: description as string,
+          annotations: options.annotations,
           inputSchema: schema as { type: 'object' },
           contract: {
             ...options,
@@ -75,7 +79,7 @@ it('keeps every registered contract, annotation and client dispatch invariant ac
   for (const mode of modes) {
     const tools = await registeredTools(mode);
     expect(new Set(tools.map((t) => t.name)).size).toBe(46);
-    expect(catalog(tools)).toEqual(manifest[mode]);
+    expect(catalog(orderedTools(tools))).toEqual(manifest[mode]);
     variants.push(tools);
   }
   for (const [index, tool] of variants[0].entries()) {
@@ -128,5 +132,42 @@ it('matches the approved examples and documents every registered operation once'
       normalized(tools.find((t) => t.name === name)!.description),
       name,
     ).toBe(normalized(text));
+  }
+});
+
+it('offers only fields accepted by the solicitation PATCH contract', async () => {
+  for (const mode of Object.values(DescriptionType)) {
+    const tools = await registeredTools(mode);
+    const update = tools.find((t) => t.name === 'library_update_solicitation')!;
+    expect(
+      Object.keys(update.contract.inputSchema.properties ?? {}).sort(),
+    ).toEqual(['description', 'id', 'requestingSector', 'title']);
+    expect(normalized(update.description), mode).not.toMatch(/\brequester\b/i);
+  }
+});
+
+it('states project status and foreign key effects in both long treatments', async () => {
+  for (const mode of [DescriptionType.DETAILED, DescriptionType.COORDINATED]) {
+    const tools = await registeredTools(mode);
+    const description = (name: string) =>
+      normalized(tools.find((t) => t.name === name)!.description);
+    for (const action of ['create', 'update']) {
+      const text = description('neabi_' + action + '_project');
+      for (const value of [
+        'PLANNING',
+        'IN_PROGRESS',
+        'SUSPENDED',
+        'CANCELLED',
+        'COMPLETED',
+      ])
+        expect(text).toContain(value);
+      expect(text.includes('defaults to PLANNING')).toBe(action === 'create');
+    }
+    expect(description('neabi_delete_project')).toContain(
+      'events keep their own records but lose their project reference',
+    );
+    expect(description('assistance_delete_aid_call')).toMatch(
+      /Deleting the call also removes [^.]*applications/,
+    );
   }
 });

@@ -12,14 +12,22 @@ export function hash(value: unknown) {
   );
   return createHash('sha256').update(json).digest('hex');
 }
-export function catalog(
-  tools: Pick<Tool, 'name' | 'inputSchema' | 'description'>[],
-) {
-  const sorted = tools
+export function orderedTools<T extends { name: string }>(
+  tools: readonly T[],
+): T[] {
+  return tools
     .slice()
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+export function catalog(
+  tools: Pick<Tool, 'name' | 'inputSchema' | 'description' | 'annotations'>[],
+) {
+  const sorted = orderedTools(tools);
   return {
     count: tools.length,
+    order: hash(tools.map((t) => t.name)),
+    annotations: hash(sorted.map((t) => [t.name, t.annotations])),
     descriptions: hash(sorted.map((t) => [t.name, t.description])),
     schemas: hash(sorted.map((t) => [t.name, t.inputSchema])),
   };

@@ -136,7 +136,7 @@ This operation creates the event record. It does not change the associated proje
 
 ## Controle da comparação
 
-O limite aprovado é de ±10% sobre os caracteres de cada descrição `detailed` após normalizar sequências de espaços em branco e remover espaços nas pontas. Nos 46 pares, o maior desvio absoluto foi de 8,48% (`neabi_delete_event`). A soma dos comprimentos normalizados é 32.551 em `detailed` e 31.942 em `coordinated` (−1,87%). O controle é individual. Uma descrição longa não compensa outra curta.
+O limite aprovado é de ±10% sobre os caracteres de cada descrição `detailed` após normalizar sequências de espaços em branco e remover espaços nas pontas. Nos 46 pares, o maior desvio absoluto foi de 8,48% (`neabi_delete_event`). A soma dos comprimentos normalizados é 32.452 em `detailed` e 32.077 em `coordinated` (−1,16%). O controle é individual. Uma descrição longa não compensa outra curta.
 
 Os três exemplos mantêm os parágrafos aprovados. As outras descrições reaproveitam as listas de campos e restrições da referência quando cabível. A contagem de palavras inclui marcadores isolados. Caracteres e palavras não equivalem a tokens. Considere também os tokens de entrada da Sprint 7 e a diferença de formatação ao interpretar resultados.
 
@@ -146,18 +146,16 @@ Os três exemplos mantêm os parágrafos aprovados. As outras descrições reapr
 | `napne_create_request` | 126 | 129 | 815 | 766 | −6,0% |
 | `neabi_create_event` | 158 | 151 | 1055 | 971 | −8,0% |
 
-### Evidências que limitam a interpretação
+### Controles da Sprint 9.3
 
-- [O PATCH da solicitação](../mcp-server/src/modules/library/dto/update-solicitation.dto.ts#L5) exclui `requesterId`. As descrições [moderate e detailed](../mcp-server/src/modules/library/tools/descriptions.ts#L563) sugerem edição desse campo. Preservar os tratamentos históricos implica registrar essa divergência. Não instruir o agente a enviar um campo rejeitado.
-- [Criação](../mcp-server/src/modules/neabi/dto/create-project.dto.ts#L14) e [edição](../mcp-server/src/modules/neabi/dto/update-project.dto.ts#L5) de projeto admitem status. A descrição detalhada da edição omite esse parâmetro. A [regra de intervalos](../mcp-server/src/modules/neabi/date-range.ts) exige fim posterior ao início. Não adicionar dicas exclusivas de validação a um tratamento sem registrar a assimetria.
-- Os estados finais impedem mudanças de estado nos serviços de solicitações e pedidos. Os serviços não exigem toda a sequência ilustrada em `detailed`. Uma consulta prévia é uma maneira de obter dados, sem impor uma chamada a mais ao agente.
-- [A listagem de projetos](../mcp-server/src/modules/neabi/tools/descriptions.ts#L6) e [a listagem de inscrições de um edital](../mcp-server/src/modules/student-assistance/tools/descriptions.ts) já contêm linguagem de coordenação em `detailed`. O contraste proposto é a explicitação sistemática de responsabilidades e dependências. Não assumir ausência total desses elementos na linha de base.
-- Os testes automáticos podem comparar o contrato registrado, nomes, parâmetros, anotações e delegação ao cliente. A equivalência semântica essencial exige revisão de cada par. Anotações MCP são indicativos de comportamento e não comprovam por si só permissões na API.
+- O [PATCH da solicitação](../mcp-server/src/modules/library/dto/update-solicitation.dto.ts#L5) exclui `requesterId`. As descrições de edição passaram a oferecer somente os campos aceitos.
+- A criação e a edição de projetos descrevem o status nos dois tratamentos longos. O padrão `PLANNING` é exclusivo da criação. A edição conserva o status quando omitido.
+- As duas descrições longas informam o efeito das exclusões. Excluir um projeto desvincula os eventos e excluir um edital apaga as inscrições associadas. As sequências de status em `detailed` são exemplos. As APIs impedem mudanças de estado após o estado final.
+- A [suíte de equivalência](../mcp-server/test/treatments.spec.ts) compara os contratos registrados, anotações, encaminhamento ao cliente simulado, literais de domínio e comprimento normalizado. O [manifesto anterior](src/benchmark/manifest-v1.json) preserva as referências históricas. O [manifesto ativo](src/benchmark/manifest.json) controla também a ordem enviada e as anotações.
+- Os quatro casos da [suíte complementar](src/scenarios/suites.ts) operacionalizam comunicação pelo conteúdo recebido, coordenação pela precedência e pelo transporte de dados entre setores, e cooperação pela produção de um registro compartilhável. A persistência comprova o registro produzido. O domínio não permite inferir que outro setor o utilizou posteriormente.
 
-### Controles aplicados e limitações
+### Limites da interpretação
 
-A [suíte de equivalência](../mcp-server/test/treatments.spec.ts) recarrega os módulos para cada tratamento, compara os contratos registrados, verifica o encaminhamento ao cliente simulado e controla o comprimento normalizado. Verifica ainda literais como enumerações, números e formatos de data. As três referências históricas permanecem no [manifesto](src/benchmark/manifest.json). A igualdade de contratos não prova equivalência semântica.
-
-A versão coordenada respeita a exclusão de `requesterId` do PATCH de solicitação. Nas exclusões de projeto e edital, explicita as consequências das chaves estrangeiras documentadas na matriz. Os textos históricos são menos específicos. Essas diferenças devem ser consideradas ao interpretar as três operações. As informações da matriz sobre validações de datas e status descrevem o domínio, mesmo quando não detalhadas no texto de ambos os tratamentos.
+A listagem de projetos e a listagem de inscrições de um edital já contêm linguagem de coordenação em `detailed`. O contraste avalia a explicitação sistemática de responsabilidades e dependências. A igualdade dos contratos e os limites de comprimento não demonstram por si só equivalência semântica integral. Faça revisão humana independente dos pares antes de interpretar diferenças como efeito da coordenação. A suíte complementar mede transferências textuais explícitas em quatro tarefas. A generalização para outras formas de cooperação exige evidência adicional.
 
 Para cada linha, interprete a finalidade e os dados transmitidos como comunicação, o responsável e as dependências como coordenação e o uso do registro como cooperação. O tratamento não modifica o fluxo das APIs e não introduz vínculos automáticos entre setores.

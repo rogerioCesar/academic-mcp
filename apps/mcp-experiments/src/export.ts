@@ -72,6 +72,18 @@ export function exportJournal(text: string) {
     ollamaVersion: identity?.ollamaVersion,
     descriptionHash: hashes?.descriptions,
     schemaHash: hashes?.schemas,
+    annotationHash: hashes?.annotations,
+    toolOrderHash: hashes?.order,
+    manifestVersion: judge
+      ? first.sourceManifestVersion
+      : first.manifestVersion,
+    suite: first.suite,
+    suiteVersion: first.suiteVersion,
+    protocolVersion: first.protocol?.version,
+    contextHash: first.protocol?.contextHash,
+    domainContext: first.protocol
+      ? first.protocol.systemMessage !== null
+      : undefined,
     orderSeed: first.orderSeed,
     seed: first.generation?.options?.seed,
     temperature: first.generation?.options?.temperature,
@@ -216,6 +228,9 @@ export function exportJournal(text: string) {
         orderCorrect: d?.orderDependencies?.correct,
         dataTotal: d?.dataDependencies?.total,
         dataCorrect: d?.dataDependencies?.correct,
+        transferTotal: d?.intersectorTransfers?.total,
+        transferCorrect: d?.intersectorTransfers?.correct,
+        transferRate: d?.intersectorTransfers?.rate,
         coordinationTotal: d?.coordinationOpportunities?.total,
         coordinationCorrect: d?.coordinationOpportunities?.correct,
       });

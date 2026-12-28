@@ -6,7 +6,8 @@ import { evidence } from '../evaluators/evidence.js';
 import { confirmed, isRecord, matches } from '../evaluators/contracts.js';
 import {
   binding,
-  includesTitles,
+  descriptionSources,
+  includesValues,
   referenceTargets,
 } from '../evaluators/dependencies.js';
 import { filteredRows, inserts } from '../evaluators/queries.js';
@@ -104,12 +105,12 @@ export function verifyEffects(
       continue;
     }
     remaining.delete(added);
-    if (rule.includeEventTitles) {
-      const query = rules.find((t) => t.name === 'neabi_list_events');
-      const events =
+    for (const transfer of descriptionSources(rule)) {
+      const query = rules.find((t) => t.name === transfer.tool);
+      const rows =
         query && filteredRows(before, query.name, query.arguments ?? {});
-      if (!includesTitles(events, row.description))
-        issues.push('Missing event titles in persisted request');
+      if (!includesValues(rows, transfer.field, row.description))
+        issues.push('Missing persisted values from ' + transfer.tool);
     }
     if (table === 'Application' && row.submittedAt !== now)
       issues.push('Incorrect submission time');

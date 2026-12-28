@@ -23,6 +23,7 @@ export class OllamaClient {
     private readonly mcpClient: McpClient,
     private readonly host: string,
     readonly settings = generation(),
+    private readonly systemMessage: string | null = null,
   ) {
     const timeoutMs = Number(process.env.OLLAMA_TIMEOUT_MS ?? 30 * 60 * 1000);
 
@@ -59,6 +60,8 @@ export class OllamaClient {
     const policy = agentPolicy(maxRounds);
     const availableTools = new Map(tools.map((tool) => [tool.name, tool]));
     const history: TraceMessage[] = this.toMessages(messages);
+    if (this.systemMessage)
+      history.unshift({ role: 'system', content: this.systemMessage });
     const toolCalls: CallTrace[] = [];
     let rejectedResponse: unknown;
     let executionError: string | undefined;

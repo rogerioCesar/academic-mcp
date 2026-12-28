@@ -328,3 +328,78 @@ test('a second interruption preserves the shuffled suffix, previous failures and
   assert.equal(chat.mock.callCount(), first.start.plan.length - 2);
   assert.equal(reset.mock.callCount(), first.start.plan.length);
 });
+
+test('coordination suite has an independent version and five links across four scenarios', async (t) => {
+  const { chat, reports, rows } = setup(t);
+  await assert.rejects(main(['--suite', 'invalid']), /Unknown suite/);
+  await assert.rejects(
+    main(['--suite', 'coordination', '--scenario', 'sc-1']),
+    /Unknown scenario/,
+  );
+  await assert.rejects(
+    main(['--suite', 'coordination', '--suite', 'core']),
+    /only once/,
+  );
+  await main(['--suite', 'coordination', '--domain-context']);
+  assert.equal(chat.mock.callCount(), 4);
+  assert.deepEqual(rows[0].scenarios, ['sc-14', 'sc-31', 'sc-32', 'sc-33']);
+  assert.equal(rows[0].suiteVersion, 'coordination-v1');
+  assert.match(rows[0].protocol.systemMessage, /DIGITAL and PDF/);
+  assert.equal(reports[0].selectionSummary.intersectorTransfers.total, 5);
+  const text = rows
+    .map((row) => JSON.stringify({ ...row, runId: 'test', version: 1 }) + '\n')
+    .join('');
+  const replay = require('../dist/src/replay.js').replay(text);
+  assert.equal(replay.suiteVersion, 'coordination-v1');
+  assert.deepEqual(replay.selectionSummary, reports[0].selectionSummary);
+  const { trials } = require('../dist/src/export.js').exportJournal(text);
+  assert.deepEqual(
+    trials.map((t) => t.transferTotal),
+    [1, 1, 1, 2],
+  );
+  assert.equal(trials[0].contextHash, rows[0].protocol.contextHash);
+});
+
+test('resume preserves the suite, order and common context after an interruption', async (t) => {
+  const { rows, reset } = setup(t);
+  reset.mock.mockImplementationOnce(async () => {
+    throw new Error('interrupted');
+  }, 1);
+  await assert.rejects(
+    main(['--suite', 'coordination', '--order-seed', '27', '--domain-context']),
+    /interrupted/,
+  );
+  const runId = crypto.randomUUID();
+  const original = rows[0];
+  const text = rows
+    .splice(0)
+    .map((row) => JSON.stringify({ ...row, runId, version: 1 }) + '\n')
+    .join('');
+  t.mock.method(fs, 'readFile', async () => text);
+  t.mock.method(
+    require('../dist/src/benchmark/resume.js'),
+    'claimResume',
+    async () => {},
+  );
+  await main(['--resume', 'failed.jsonl']);
+  assert.deepEqual(rows[0].protocol, original.protocol);
+  assert.deepEqual(rows[0].plan, original.plan.slice(2));
+  assert.equal(rows[0].suite, 'coordination');
+});
+
+test('the model and audit trail use canonical order and preserve received positions', async (t) => {
+  const { chat, rows } = setup(t);
+  McpClient.prototype.listTools.mock.mockImplementation(async () => [
+    { name: 'z' },
+    { name: 'a' },
+  ]);
+  await main(['--scenario', 'sc-1']);
+  assert.deepEqual(rows[1].receivedOrder, ['z', 'a']);
+  assert.deepEqual(
+    rows[1].tools.map((t) => t.name),
+    ['a', 'z'],
+  );
+  assert.deepEqual(chat.mock.calls[0].arguments[1], rows[1].tools);
+  assert.equal(rows[0].suite, 'core');
+  assert.equal(rows[0].protocol.systemMessage, null);
+});

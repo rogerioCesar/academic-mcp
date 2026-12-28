@@ -91,6 +91,7 @@ export function summarizeEvaluations(
     toolSelection: ReturnType<typeof selection>;
     conditionalOperations: { unobserved: string[]; total: number };
     coordinationOpportunities: { correct: number; total: number };
+    intersectorTransfers: { correct: number; total: number };
   }[],
   planned?: number,
 ) {
@@ -102,11 +103,11 @@ export function summarizeEvaluations(
     (n, r) => n + r.conditionalOperations.unobserved.length,
     0,
   );
-  const correct = rows.reduce(
-    (n, r) => n + r.coordinationOpportunities.correct,
-    0,
-  );
-  const total = rows.reduce((n, r) => n + r.coordinationOpportunities.total, 0);
+  function totals(key: 'coordinationOpportunities' | 'intersectorTransfers') {
+    const correct = rows.reduce((n, r) => n + r[key].correct, 0);
+    const total = rows.reduce((n, r) => n + r[key].total, 0);
+    return { correct, total, rate: ratio(correct, total) };
+  }
   return {
     ...aggregateSelection(rows.map((r) => r.toolSelection)),
     planned: planned ?? null,
@@ -116,6 +117,7 @@ export function summarizeEvaluations(
       unobserved,
       coverage: ratio(conditions - unobserved, conditions),
     },
-    coordinationOpportunities: { correct, total, rate: ratio(correct, total) },
+    coordinationOpportunities: totals('coordinationOpportunities'),
+    intersectorTransfers: totals('intersectorTransfers'),
   };
 }

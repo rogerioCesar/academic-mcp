@@ -6,7 +6,7 @@ const server = createRequire(
 );
 server('reflect-metadata');
 const { z } = server('zod');
-const { catalog } = await import('../src/benchmark/catalog.ts');
+const { catalog, orderedTools } = await import('../src/benchmark/catalog.ts');
 const tools = [];
 for (const file of globSync('dist/modules/*/tools/*.tools.js', {
   cwd: '../mcp-server',
@@ -22,6 +22,7 @@ for (const file of globSync('dist/modules/*/tools/*.tools.js', {
         tools.push({
           name: options.name,
           description: options.description,
+          annotations: options.annotations,
           inputSchema: z.toJSONSchema(options.inputSchema, { io: 'input' }),
         });
     }
@@ -29,4 +30,4 @@ for (const file of globSync('dist/modules/*/tools/*.tools.js', {
 }
 if (!tools.length || new Set(tools.map((t) => t.name)).size !== tools.length)
   throw Error('Missing or duplicate reference tools');
-console.log(JSON.stringify(catalog(tools)));
+console.log(JSON.stringify(catalog(orderedTools(tools))));

@@ -523,3 +523,37 @@ test('missing write schema prevents transport and a malformed remote response st
   assert.equal(callTool.mock.callCount(), 1);
   assert.equal(uncertain.stopReason, 'write_outcome_unknown');
 });
+
+test('all four treatments share the same optional clock and vocabulary with no extra user turns', async (t) => {
+  const { protocol } = require('../dist/src/benchmark/protocol.js');
+  const { chat, callTool } = setup(t, [
+    response(),
+    response(),
+    response(),
+    response(),
+  ]);
+  const { systemMessage } = protocol(true);
+  for (const description of [
+    'concise',
+    'moderate',
+    'detailed',
+    'coordinated',
+  ]) {
+    const client = new OllamaClient(
+      'fake',
+      { callTool },
+      'http://127.0.0.1:1',
+      undefined,
+      systemMessage,
+    );
+    const result = await client.chat('My question', [
+      { ...tools[0], description },
+    ]);
+    const messages = chat.mock.calls.at(-1).arguments[0].messages;
+    assert.deepEqual(messages, [
+      { role: 'system', content: systemMessage },
+      { role: 'user', content: 'My question' },
+    ]);
+    assert.deepEqual(result.history.slice(0, 2), messages);
+  }
+});
