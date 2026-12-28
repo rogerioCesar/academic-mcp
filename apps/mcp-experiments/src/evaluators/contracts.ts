@@ -103,7 +103,38 @@ function validField(name: string, key: string, value: unknown) {
     : typeof value === 'boolean';
 }
 
+// Only defaults applied by the creation DTOs or service. Never default a
+// filter or PATCH, or change the original arguments in the execution trace.
+function effective(name: string, args: Args): Args {
+  switch (name) {
+    case 'napne_create_request':
+      return { priority: 'MEDIUM', ...args };
+    case 'neabi_create_event':
+      return { status: 'PLANNED', ...args };
+    case 'neabi_create_project':
+      return { status: 'PLANNING', ...args };
+    case 'library_create_material': {
+      const material = { totalQuantity: 1, ...args };
+      return { availableQuantity: material.totalQuantity, ...material };
+    }
+    default:
+      return args;
+  }
+}
+
 export function matches(
+  tool: ExpectedTools,
+  args: Args,
+  dynamicField?: string,
+) {
+  return matchesProvided(
+    { ...tool, arguments: effective(tool.name, tool.arguments ?? {}) },
+    effective(tool.name, args),
+    dynamicField,
+  );
+}
+
+export function matchesProvided(
   tool: ExpectedTools,
   args: Args,
   dynamicField?: string,
@@ -163,7 +194,7 @@ export function matches(
 }
 
 // The API stores date-only arguments at midnight UTC and returns ISO instants.
-function reflects(row: Args, args: Args, query: boolean) {
+export function reflects(row: Args, args: Args, query: boolean) {
   for (const [key, value] of Object.entries(args)) {
     const actual = row[key];
     if (actual === value) continue;
@@ -193,32 +224,46 @@ export function confirmed(
   if (isQuery(name)) {
     if (!Array.isArray(output)) return false;
     if (!output.length) return expectedEmpty;
-    return (
-      !expectedEmpty &&
-      output.every(
-        (row) => isRecord(row) && validId(row.id) && reflects(row, args, true),
+    if (expectedEmpty) return false;
+    const seen = new Set<string>();
+    for (const row of output) {
+      if (
+        !isRecord(row) ||
+        !validId(row.id) ||
+        seen.has(row.id) ||
+        !reflects(row, args, true)
       )
-    );
+        return false;
+      seen.add(row.id);
+    }
+    return true;
   }
   if (
     !isRecord(output) ||
     !validId(output.id) ||
-    !reflects(output, args, false)
+    !reflects(output, effective(name, args), false)
   )
     return false;
-  if (name === 'neabi_create_event')
-    return output.status === (args.status ?? 'PLANNED');
-  if (name === 'neabi_create_project')
-    return output.status === (args.status ?? 'PLANNING');
+  // An omitted optional field must not silently acquire a value or a link.
+  const optional = nullableFields[name] ?? [];
+  if (optional.some((key) => !Object.hasOwn(args, key) && output[key] != null))
+    return false;
   if (name === 'library_create_solicitation' || name === 'napne_create_request')
     return output.status === 'OPEN';
-  if (name === 'library_create_material')
-    return (
-      output.availableQuantity ===
-      (args.availableQuantity ?? args.totalQuantity)
-    );
   if (name === 'library_create_loan') return output.status === 'ACTIVE';
   if (name === 'assistance_submit_application')
     return output.status === 'SUBMITTED';
   return true;
 }
+
+const nullableFields: Record<string, string[]> = {
+  neabi_create_event: ['projectId'],
+  napne_create_request: ['technologyId', 'requesterId'],
+  library_create_solicitation: ['requesterId'],
+  library_create_material: [
+    'author',
+    'type',
+    'description',
+    'accessibleFormat',
+  ],
+};

@@ -3,19 +3,16 @@ import type { Snapshot, Row } from './session.js';
 import type { Scenario } from '../types/scenarios.types.js';
 import type { OllamaClient } from '../clients/ollama.client.js';
 import { evidence } from '../evaluators/evidence.js';
-import { confirmed, isRecord, matches } from '../evaluators/contracts.js';
-import { binding } from '../evaluators/dependencies.js';
+import {
+  confirmed,
+  isRecord,
+  matches,
+  timestamp,
+} from '../evaluators/contracts.js';
+import { binding, includesTitles } from '../evaluators/dependencies.js';
+import { filteredRows, inserts } from '../evaluators/queries.js';
 
 export type Raw = Awaited<ReturnType<OllamaClient['chat']>>;
-const inserts: Record<string, string> = {
-  library_create_loan: 'loans',
-  library_create_solicitation: 'solicitations',
-  library_create_material: 'materiais',
-  napne_create_request: 'requests',
-  neabi_create_event: 'Event',
-  neabi_create_project: 'Project',
-  assistance_submit_application: 'Application',
-};
 export type Change = { table: string; id: string; before?: Row; after?: Row };
 
 export function changes(before: Snapshot, after: Snapshot) {
@@ -66,7 +63,8 @@ export function verifyEffects(
       issues.push('Unexpected write: ' + call.name);
     }
   }
-  const now = new Date(reference).toISOString();
+  const instant = Date.parse(reference);
+  const now = new Date(instant).toISOString();
   for (const rule of rules) {
     const table = inserts[rule.name];
     if (!table) continue;
@@ -74,15 +72,22 @@ export function verifyEffects(
     let allowed: string[] | undefined;
     if (rule.when && source) {
       const filter = rules.find((t) => t.name === source.tool)?.arguments;
+      const candidates = filter && filteredRows(before, source.tool, filter);
+      if (
+        !candidates ||
+        (rule.when === 'open-aid-call' && !before.Application)
+      ) {
+        issues.push('Missing reference data for ' + rule.name);
+        continue;
+      }
       if (rule.when === 'open-aid-call') {
-        const calls = before.AidCall.filter((c) => c.title === filter?.title);
-        if (calls.length !== 1) issues.push('Missing or ambiguous notice');
-        allowed = calls
+        if (candidates.length !== 1) issues.push('Missing or ambiguous notice');
+        allowed = candidates
           .filter(
             (c) =>
               c.status === 'OPEN' &&
-              String(c.openAt) <= now &&
-              now <= String(c.closesAt) &&
+              timestamp(c.openAt) <= instant &&
+              instant <= timestamp(c.closesAt) &&
               !before.Application.some(
                 (a) =>
                   a.callId === c.id &&
@@ -92,12 +97,7 @@ export function verifyEffects(
           )
           .map((c) => c.id);
       } else {
-        const books = before.materiais.filter(
-          (m) =>
-            filter &&
-            Object.entries(filter).every(([k, v]) => m[k] === v) &&
-            Number(m.availableQuantity) > 0,
-        );
+        const books = candidates.filter((m) => Number(m.availableQuantity) > 0);
         const max = Math.max(
           0,
           ...books.map((b) => Number(b.availableQuantity)),
@@ -130,6 +130,9 @@ export function verifyEffects(
     if (
       !added ||
       !row ||
+      row.id !== added.id ||
+      !before[table] ||
+      before[table].some((existing) => existing.id === row.id) ||
       !matches(rule, args, source?.field) ||
       !confirmed(rule.name, args, row) ||
       !agrees(row, output) ||
@@ -139,6 +142,13 @@ export function verifyEffects(
       continue;
     }
     remaining.delete(added);
+    if (rule.includeEventTitles) {
+      const query = rules.find((t) => t.name === 'neabi_list_events');
+      const events =
+        query && filteredRows(before, query.name, query.arguments ?? {});
+      if (!includesTitles(events, row.description))
+        issues.push('Missing event titles in persisted request');
+    }
     if (table === 'Application' && row.submittedAt !== now)
       issues.push('Incorrect submission time');
     if (table === 'loans') {
@@ -150,6 +160,10 @@ export function verifyEffects(
       if (
         !change?.before ||
         !change.after ||
+        !isDeepStrictEqual(
+          change.before,
+          before.materiais?.find((b) => b.id === row.materialId),
+        ) ||
         !isDeepStrictEqual(
           {
             ...change.before,

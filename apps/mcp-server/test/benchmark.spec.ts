@@ -3,6 +3,10 @@ import { expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import { scenarios } from '../../mcp-experiments/src/scenarios/scenarios.js';
 import { benchmarkReference } from '../../mcp-experiments/src/scenarios/reference.js';
+import { matches } from '../../mcp-experiments/src/evaluators/contracts.js';
+import { binding } from '../../mcp-experiments/src/evaluators/dependencies.js';
+import { filteredRows } from '../../mcp-experiments/src/evaluators/queries.js';
+import { baseline } from '../../academic-platform/benchmark/state.js';
 import { buildLibraryFixtures } from '../../academic-platform/apps/library/prisma/fixtures.js';
 import { buildStudentAssistanceFixtures } from '../../academic-platform/apps/student-assistance/prisma/fixtures.js';
 import { buildNapneFixtures } from '../../academic-platform/apps/napne/prisma/fixtures.js';
@@ -43,6 +47,7 @@ const { materials, loans, solicitations } = buildLibraryFixtures();
 const { applications, aidCalls } = buildStudentAssistanceFixtures();
 const { technologies, requests } = buildNapneFixtures();
 const { events, projects } = buildNeabiFixtures();
+const initial = baseline(benchmarkReference);
 type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {
   library_list_materials: materials,
@@ -134,6 +139,10 @@ for (const [index, scenario] of scenarios.entries()) {
         const args: Row = { ...tool.arguments };
         if (tables[tool.name]) {
           rows = query(tables[tool.name], args);
+          const reference = filteredRows(initial, tool.name, args);
+          expect(reference?.map((r) => r.id).sort()).toEqual(
+            rows.map((r) => r.id).sort(),
+          );
           sizes.push(rows.length);
           expect(Boolean(tool.expectedEmpty)).toBe(rows.length === 0);
         }
@@ -181,7 +190,11 @@ for (const [index, scenario] of scenarios.entries()) {
             expect(scenario.prompt).toContain(args[field]);
           }
         expect(schemas.has(tool.name)).toBe(true);
-        schemas.get(tool.name)!.parse(args);
+        const parsed = schemas.get(tool.name)!.parse(args) as Row;
+        // Applying the actual MCP creation defaults must preserve the score.
+        expect(matches(tool, parsed, binding(tool)?.field), tool.name).toBe(
+          true,
+        );
       }
       expect(sizes).toEqual(counts[index]);
     },

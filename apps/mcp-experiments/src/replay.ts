@@ -2,6 +2,7 @@ import type { Trial } from './benchmark/plan.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { score } from './benchmark/score.js';
+import { scoringVersions } from './benchmark/provenance.js';
 import type { Scenario } from './types/scenarios.types.js';
 import type { Raw } from './benchmark/effects.js';
 import type { Snapshot } from './benchmark/session.js';
@@ -57,7 +58,7 @@ export function readRuns(text: string) {
         ...metadata,
         scenarioId,
         agent: row as NonNullable<typeof agent>,
-        scored: score(row.scenario, row.raw, row.referenceTime),
+        scored: score(row.scenario, row.raw, row.referenceTime, { before }),
       });
     }
     if (row.type === 'observed') {
@@ -89,6 +90,7 @@ export function replay(text: string) {
   return {
     runId,
     descriptionType,
+    evaluatorVersions: scoringVersions,
     results: results.map(({ agent, scored, ...trial }) => ({
       ...trial,
       ...scored,

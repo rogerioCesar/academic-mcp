@@ -7,6 +7,11 @@ import { rubricVersion } from '../evaluators/llm-evaluator.js';
 import manifest from './manifest.json';
 import type { catalog } from './catalog.js';
 
+export const scoringVersions = {
+  deterministic: 'structural-v2',
+  effects: 'effects-v2',
+} as const;
+
 export function verifyCatalog(
   treatment: string,
   received: ReturnType<typeof catalog>,
@@ -47,8 +52,7 @@ export async function environment() {
       kernel: release(),
     },
     evaluatorVersions: {
-      deterministic: 'structural-v1',
-      effects: 'effects-v1',
+      ...scoringVersions,
       semantic: rubricVersion,
     },
     manifestVersion: hash(manifest),

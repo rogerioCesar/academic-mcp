@@ -91,16 +91,39 @@ Cada dimensão quantitativa registra `correct`, `total`, `rate`, `passed` e `iss
 
 | Dimensão | Unidade no denominador |
 |---|---|
-| `argumentAccuracy` | Cada solicitação com regra aplicável, incluindo as repetições. Solicitações desconhecidas ou proibidas são avaliadas na seleção. |
+| `argumentAccuracy` | Cada solicitação com regra aplicável, incluindo as repetições, após aplicar os padrões de criação. Solicitações desconhecidas ou proibidas são avaliadas na seleção. |
+| `argumentAccuracyBeforeDefaults` | Mesmas solicitações e mesmas regras de comparação, antes de completar os valores padrão. É um diagnóstico da forma enviada pelo agente. |
 | `toolExecution` | Cada tentativa MCP registrada, inclusive de ferramenta inesperada. Bloqueios e pedidos sem tentativa ficam fora. |
 | `repetitions` | Cada solicitação. Há violação quando o mesmo nome e os mesmos argumentos reaparecem após sucesso. A chave ignora a ordem dos campos dos argumentos planos. Uma nova tentativa após falha não é redundante. |
 | `orderDependencies` | Cada vínculo temporal exigido por ação solicitada. A resposta precisa preceder a rodada da ação. |
 | `dataDependencies` | Cada vínculo de dados aplicável. O UUID precisa vir da consulta correta, com argumentos e resultado válidos. SC14 exige os títulos dos eventos na descrição. |
 | `conditionalOperations` | Cada condição declarada. A ação deve ser solicitada se ativa e omitida se inativa. Uma condição indeterminada não autoriza a operação. |
-| `queryResults` | Cada consulta obrigatória ou opcional usada. Exige retorno compatível com os filtros. Apenas uma regra com `expectedEmpty` aceita uma lista vazia. |
+| `queryIntegrity` | Cada tentativa de listagem com sucesso técnico, argumentos corretos e estado inicial fornecido. Compara o retorno com a referência. Sem tentativas aplicáveis a aprovação é nula. |
+| `queryResults` | Cada requisito de consulta obrigatório ou opcional usado. Exige pelo menos um retorno íntegro e compatível com os filtros. Apenas uma regra com `expectedEmpty` aceita uma lista vazia. |
 | `taskCompletion` | Cada requisito obrigatório do caminho, incluindo a abstenção correta diante de uma condição inativa. Exige pelo menos uma execução confirmada por requisito ativo. |
 
 `coordination` resume ordem, dados e condições por compatibilidade. Uma tentativa recuperada preserva a falha técnica anterior. A consulta posterior pode satisfazer a tarefa. Uma escrita precisa devolver um registro com UUID e dados correspondentes aos argumentos. Dois empréstimos bem-sucedidos para um único pedido impedem a confirmação. O avaliador estrutural considera a resposta MCP. A dimensão separada `databaseEffects` compara a persistência no PostgreSQL e também é necessária para a conclusão efetiva nas execuções isoladas.
+
+### Equivalência e integridade na Sprint 9.1
+
+As coletas e os replays identificam o avaliador estrutural como `structural-v2` e o verificador de persistência como `effects-v2`. Para comparar coletas antigas e novas, use a mesma versão de avaliação sobre os JSONL originais. A execução de `replay` cria um arquivo separado. A exportação do diário original conserva as notas da coleta.
+
+O avaliador aplica os padrões abaixo a cópias dos argumentos esperados e recebidos. Os argumentos brutos permanecem disponíveis no diário. Omissão e valor padrão explícito são equivalentes para a conclusão quando produzem os mesmos dados. A normalização não se aplica a filtros, PATCH, valores nulos ou campos extras.
+
+| Operação | Valor quando o campo é omitido |
+|---|---|
+| Criação de pedido no NAPNE | `priority = MEDIUM` |
+| Criação de evento no NEABI | `status = PLANNED` |
+| Criação de projeto no NEABI | `status = PLANNING` |
+| Cadastro de material | `totalQuantity = 1` e `availableQuantity` igual ao total efetivo |
+
+Em SC08, enviar `PLANNED` pode reprovar a comparação anterior aos padrões e ainda satisfazer a tarefa. Em SC24, omitir `HIGH` resulta em `MEDIUM` e reprova a comparação efetiva. O retorno e a linha persistida precisam respeitar os valores efetivos, inclusive quando ambos repetem o mesmo erro. Vínculos opcionais omitidos não podem adquirir um identificador inesperado.
+
+A coleta e o replay usam a cópia verificada de `reset_verified.before`. Para as nove listagens do benchmark, o avaliador aplica os filtros da API, compara quantidade, UUIDs únicos e campos de domínio, sem exigir a mesma ordem. Ignora datas técnicas de auditoria e objetos relacionais adicionais. Para reconstruir o estado no instante da consulta, considera as sete operações de criação ou inscrição do benchmark já confirmadas pelo MCP e a baixa de estoque por empréstimo. Outras escritas bem-sucedidas são acusadas pelo verificador de efeitos. A reconstrução não substitui a comparação final com o PostgreSQL.
+
+Uma resposta parcial de SC09 pode ter seleção, argumentos e transporte corretos e ainda falhar em `queryIntegrity`. Uma nova consulta completa pode satisfazer `queryResults` e a tarefa, mantendo a divergência da tentativa anterior. Em SC14, uma lista parcial não comprova a dependência e o pedido persistido precisa conter os títulos de todos os eventos planejados. Em SC01, a referência também precisa estar vazia para os filtros corretos.
+
+Em testes isolados sem estado inicial, `queryIntegrity.passed` fica nulo e a avaliação estrutural se limita à evidência MCP. Uma tabela ausente em um estado fornecido invalida a conferência da consulta. Se o diário terminar após `agent` e antes de `observed`, o replay ainda confere as consultas, mantendo `databaseEffects` nulo.
 
 ### Declarar exceções no gabarito
 

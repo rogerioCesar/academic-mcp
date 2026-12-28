@@ -47,11 +47,7 @@ export function targets(
     .map((row) => String(row.id));
 }
 
-export function includesTitles(
-  source: Evidence | undefined,
-  description: unknown,
-) {
-  const events = source?.output;
+export function includesTitles(events: unknown, description: unknown) {
   return (
     Array.isArray(events) &&
     events.length > 0 &&

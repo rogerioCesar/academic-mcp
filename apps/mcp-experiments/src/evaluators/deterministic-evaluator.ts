@@ -1,12 +1,25 @@
 import type { TraceMessage } from '../types/agent.js';
 import type { ExpectedTools } from '../types/scenarios.types.js';
 import type { ExperimentMetrics } from '../types/metrics.types.js';
-import { confirmed, isQuery, matches, timestamp } from './contracts.js';
+import {
+  confirmed,
+  isQuery,
+  matches,
+  matchesProvided,
+  timestamp,
+} from './contracts.js';
+import type { Snapshot } from '../benchmark/session.js';
+import { queryIssues } from './queries.js';
 import { evidence, precedes, type Call, type Evidence } from './evidence.js';
 import { binding, includesTitles, targets } from './dependencies.js';
 import { Dimension, selection } from './selection.js';
 
-function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
+function evaluatePath(
+  rules: ExpectedTools[],
+  trace: Evidence[],
+  now: number,
+  problems?: Map<number, string>,
+) {
   const required: string[] = [],
     missing: string[] = [],
     optional: string[] = [],
@@ -17,6 +30,8 @@ function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
   const observed = new Map<string, Evidence[]>();
   const proof = new Map<string, Evidence[]>();
   const args = new Dimension(),
+    provided = new Dimension(),
+    integrity = new Dimension(),
     queries = new Dimension(),
     order = new Dimension(),
     data = new Dimension(),
@@ -124,7 +139,7 @@ function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
           ?.findLast((p) => precedes(p, e));
         linked =
           data.check(
-            includesTitles(events, call.arguments.description),
+            includesTitles(events?.output, call.arguments.description),
             issue + ': missing event titles',
           ) && linked;
       }
@@ -132,6 +147,19 @@ function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
         Boolean(variant) && (!from || linked),
         issue + ': incorrect arguments',
       );
+      provided.check(
+        (!from || linked) &&
+          variants.some(
+            (v) =>
+              v.name === call.name &&
+              matchesProvided(v, call.arguments, from?.field),
+          ),
+        issue + ': arguments differ before defaults',
+      );
+      if (problems && correct && e.success && isQuery(call.name)) {
+        const problem = problems.get(e.index);
+        if (!integrity.check(!problem, issue + ': ' + problem)) continue;
+      }
       const verified =
         correct &&
         ordered &&
@@ -170,6 +198,8 @@ function evaluatePath(rules: ExpectedTools[], trace: Evidence[], now: number) {
   return {
     toolSelection,
     argumentAccuracy: args.result(),
+    argumentAccuracyBeforeDefaults: provided.result(),
+    queryIntegrity: integrity.result(),
     repetitions: repetitions.result(),
     orderDependencies: order.result(),
     dataDependencies: data.result(),
@@ -192,8 +222,10 @@ export function evaluateScenario(
   history: TraceMessage[],
   referenceTime: string,
   alternativePaths: ExpectedTools[][] = [],
+  before?: Snapshot,
 ) {
   const trace = evidence(toolCalls, metrics, history);
+  const problems = before ? queryIssues(before, trace) : undefined;
   const execution = new Dimension();
   for (const [index, attempt] of metrics.tools.executions.entries()) {
     const entry = attempt.id
@@ -207,7 +239,7 @@ export function evaluateScenario(
   const paths = [expectedTools, ...alternativePaths].map(
     (rules, pathIndex) => ({
       pathIndex,
-      ...evaluatePath(rules, trace, timestamp(referenceTime)),
+      ...evaluatePath(rules, trace, timestamp(referenceTime), problems),
     }),
   );
   // Choose one whole route by selection, then argument errors. No mixing successful substeps.

@@ -7,7 +7,7 @@ export function score(
   scenario: Scenario,
   raw: Raw,
   referenceTime: string,
-  observation?: { before: Snapshot; diff: Change[] },
+  observation?: { before: Snapshot; diff?: Change[] },
 ) {
   const evaluation = evaluateScenario(
     scenario.expectedTools,
@@ -16,8 +16,9 @@ export function score(
     raw.history,
     referenceTime,
     scenario.alternativePaths,
+    observation?.before,
   );
-  const databaseEffects = observation
+  const databaseEffects = observation?.diff
     ? verifyEffects(
         scenario,
         raw,
