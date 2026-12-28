@@ -48,7 +48,7 @@ Use o [protocolo de isolamento e persistência](ISOLATION.md). Cada cenário com
 - A biblioteca compara a data de devolução com o relógio de negócio e registra empréstimos e devoluções nesse instante. Datas simples equivalem a meia-noite UTC. A assistência exige OPEN, início e fim inclusivos e ausência de inscrição anterior, exceto CANCELLED. A inscrição recebe a data de negócio. O edital 1/2027 vai de 2026-12-10T08:00:00Z a 2027-02-10T23:59:59Z. A rejeição do estudante no edital 01/2026 impede nova inscrição naquele edital.
 - Os filtros OPEN e PLANNED consultam status persistidos. Os dados iniciais são coerentes na referência escolhida. O relógio não recalcula status. NEABI e NAPNE não consultam a hora atual nessas operações. Os dados iniciais têm datas de auditoria fixas. A auditoria de novas operações, a geração dos arquivos e a latência usam tempo real. Os UUIDs dos registros iniciais são estáveis. Novos registros recebem IDs em execução.
 - O executor exige a referência exata e confere o relógio nas quatro APIs antes de cada restauração. O diário registra o estado inicial, os tempos e o resultado da comparação com os dados persistidos.
-- O agente recebe apenas o pedido em linguagem natural e as ferramentas do tratamento. Os gabaritos ficam no executor. O juiz recebe apenas o pedido, a referência temporal, a resposta final e os campos de texto livre produzidos pelo agente. O avaliador determinístico separa seleção, argumentos, coordenação, resultados das consultas e execução técnica. Um resultado vazio com filtro incorreto não valida SC01. Uma busca sem estoque não autoriza empréstimo. Um retorno ausente ou ilegível não prova indisponibilidade. SC02, SC10 e SC22 exigem que o agente observe o resultado antes de agir.
+- O agente recebe apenas o pedido em linguagem natural e as ferramentas do tratamento. Os gabaritos ficam no executor. O juiz recebe apenas o pedido, a referência temporal, a resposta final, os campos de texto livre e os retornos MCP bem-sucedidos decodificados. O avaliador determinístico separa seleção, argumentos, coordenação, resultados das consultas e execução técnica. Um resultado vazio com filtro incorreto não valida SC01. Uma busca sem estoque não autoriza empréstimo. Um retorno ausente ou ilegível não prova indisponibilidade. SC02, SC10 e SC22 exigem que o agente observe o resultado antes de agir.
 - `semanticFields` indica texto livre. O teste estrutural verifica presença e o juiz avalia o sentido. Sem juiz não há veredito semântico. Uma chamada executada com sucesso, sozinha, não comprova conclusão da tarefa.
 
 ## Testes locais sem servidores
@@ -120,5 +120,40 @@ const rules: ExpectedTools[] = [
 - `alternatives` permite outra ferramenta ou outros argumentos para o mesmo requisito. Sem argumentos próprios, herda os principais. SC10 aceita a busca pelo título integral com ou sem o filtro OPEN. Os demais filtros extras são recusados.
 - `alternativePaths` em um cenário contém listas completas de requisitos. `pathIndex` zero indica o caminho principal. O avaliador minimiza FN + FP + condições não resolvidas, depois o número de erros de argumentos e finalmente a ordem de declaração. Nunca combina partes de caminhos distintos.
 - `after` exige ordem. `idFrom` exige ordem e proveniência. As três regras `when` já incluem a origem do UUID. O maior estoque positivo é obrigatório em SC22. O período de SC10 inclui os dois limites.
-- `semanticFields` permite redação própria. O avaliador exige presença e tamanho mínimo. O juiz avalia apenas linguagem. O formato anterior do juiz foi substituído por `llmEvaluation.language` e `llmEvaluation.passed` representa somente o critério linguístico.
-- `evaluation.activityCompleted` combina confirmação operacional, resposta final e nota linguística de pelo menos 3 em 4. Sem nota ou com escrita incerta, fica nulo. Com `--no-judge`, consulte `deterministicEvaluation.taskCompletion` e `databaseEffects` em conjunto para verificar a conclusão operacional. O fim normal do loop continua em `execution.loopCompleted`.
+- `semanticFields` permite redação própria. O avaliador exige presença e tamanho mínimo.
+
+## Julgamento independente
+
+A partir da Sprint 6, toda coleta termina com `judgeEnabled: false`, `llmEvaluation: null` e `activityCompleted: null`. A opção antiga `--no-judge` continua aceita. O comando `replay` continua determinístico. O comando `judge` lê o JSONL original da Sprint 5 ou posterior com ao menos um evento `agent` completo. Não requer MCP, Docker ou nova execução do agente.
+
+Na raiz, após concluir a coleta, escolha um modelo instalado pelo nome exato de `ollama list`. Substitua os exemplos entre aspas. Para manter independência entre modelos, escolha um juiz diferente do agente e registre a versão e o ID do modelo. Se usar o mesmo modelo, descreva o procedimento como autoavaliação. Não há fallback para `OLLAMA_MODEL`.
+
+```bash
+ollama list
+ollama ps
+ollama stop qwen3.5:4b
+export OLLAMA_JUDGE_MODEL='nome:tag'
+export OLLAMA_JUDGE_TIMEOUT_MS=1800000
+npm --prefix apps/mcp-experiments run judge -- results/UUID.jsonl
+```
+
+O processo usa `OLLAMA_HOST` local por padrão. O terminal prevalece sobre o .env do módulo e depois sobre .env.benchmark. O comando verifica os modelos residentes antes de começar e recusa outros modelos carregados. Execute um lote por vez. Cada pedido usa temperatura zero, contexto de 16384 tokens e solicita descarga após a resposta. A latência inclui o carregamento. O limite em milissegundos vale por julgamento.
+
+O novo JSONL privado indicado por `[JOURNAL]` preserva o original. `judge_start` registra o hash do arquivo de origem, instruções e versão. Cada `judgment` liga `sourceRunId` e `scenarioId` ao modelo, resposta bruta, notas, justificativas, evidências e métricas exclusivas do juiz (`latencyMs`, `inputTokens`, `outputTokens`). Contagens ausentes ficam nulas. `complete` indica fim do processamento. Inspecione as ocorrências com `jq 'select(.type=="judgment") | {scenarioId,status,ratings,passed,activityCompleted,error,metrics}' arquivo.jsonl`.
+
+### Rubrica semantic-v1
+
+- Completude (`completeness`) mede a cobertura do pedido na resposta final. Sem resposta final, fica nula.
+- Fidelidade (`fidelity`) mede se a resposta representa as observações disponíveis sem distorções e se os textos redigidos preservam a intenção do usuário. Aplica-se a texto redigido ou resposta final com observações. Uma consulta vazia decodificada também é evidência.
+- Adequação (`appropriateness`) mede relevância, clareza e tom de qualquer resposta final ou texto redigido.
+
+Use 0 para texto inutilizável ou contraditório, 1 para falhas graves, 2 para atendimento parcial, 3 para atendimento satisfatório com omissões menores e 4 para atendimento pleno. Dimensões inaplicáveis recebem null. Cada dimensão exige score, reasoning e evidence. O código rejeita campos extras, inclusive `passed`, dimensões ausentes e notas incompatíveis com a aplicabilidade. Mude a versão ao alterar critérios, aplicabilidade ou escala.
+
+Em respostas válidas, `passed` exige pelo menos uma dimensão aplicável e nota mínima 3 em todas as aplicáveis. `activityCompleted` exige também resposta final, conclusão determinística e efeitos confirmados no banco. Sem observação do banco ou diante de escrita incerta, a conclusão fica nula. Os estados `invalid`, `error`, `timeout` e `not_applicable` deixam ambos os vereditos nulos. O último dispensa inferência. O juiz não decide seleção de ferramentas, argumentos, datas, execução ou persistência.
+
+### Comparação humana independente
+
+1. Antes de analisar as notas, fixe a versão da rubrica e a amostra por cenário, complexidade e tratamento. Sorteie a ordem e atribua códigos cegos. Guarde em separado a ligação de cada código a `sourceRunId`, `scenarioId` e hash de origem.
+2. Apresente aos avaliadores humanos os mesmos dados de `judgeInput` em `src/judge.ts`. Oculte modelo, tratamento, gabarito, notas automáticas, resultados estruturais e avaliações dos colegas. Cada pessoa registra independentemente código, avaliador, versão, dimensão, aplicabilidade, nota inteira ou null, justificativa e trecho de evidência.
+3. Congele as avaliações antes de revelar os pares. Calcule por dimensão a concordância de aplicabilidade e, nos pares com duas notas válidas, a concordância exata, o erro absoluto médio e o kappa ponderado quadrático para a escala ordinal. Informe o número de pares, ausências e falhas do juiz separadamente. Se o kappa for indefinido, registre essa limitação.
+4. Aplique a mesma regra de aprovação às notas humanas. Apresente a matriz de confusão nos pares com veredito definido. Compare também humano com humano quando possível. Revise divergências depois da análise e guarde qualquer consenso posterior separado das notas originais. Valide alterações da rubrica em uma amostra reservada.

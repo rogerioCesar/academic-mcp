@@ -66,14 +66,14 @@ test('rejects invalid arguments before connecting', async (t) => {
   assert.equal(connect.mock.callCount(), 0);
 });
 
-test('scenario selects just sc-7 and keeps the judge by default', async (t) => {
+test('scenario selects just sc-7 and defers judgment', async (t) => {
   const { judge, chat, reports } = setup(t);
   await main(['--scenario', 'sc-7']);
   assert.equal(chat.mock.callCount(), 1);
-  assert.equal(judge.mock.callCount(), 1);
+  assert.equal(judge.mock.callCount(), 0);
   assert.deepEqual(chat.mock.calls[0].arguments, [scenarios[6].prompt, [{ name: 'sample' }]]);
   assert.equal(reports[0].runnerReferenceTime, reports[0].benchmarkReference);
-  assert.equal(judge.mock.calls[0].arguments[0].referenceTime, reports[0].benchmarkReference);
+  assert.equal(reports[0].judgeEnabled, false);
   assert.equal(reports[0].results.length, 1);
   assert.equal(reports[0].results[0].scenario.scenarioId, 'sc-7');
 });
@@ -92,7 +92,7 @@ test('no-judge retains deterministic failures without a semantic verdict', async
 test('default run evaluates the entire suite in order', async (t) => {
   const { judge, reports } = setup(t);
   await main([]);
-  assert.equal(judge.mock.callCount(), scenarios.length);
+  assert.equal(judge.mock.callCount(), 0);
   assert.equal(reports[0].reportName, 'single-mock-concise');
   assert.deepEqual(
     reports[0].results.map((r) => r.scenario.scenarioId),

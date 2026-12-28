@@ -6,7 +6,7 @@ import type { Raw } from './benchmark/effects.js';
 import type { Snapshot } from './benchmark/session.js';
 
 // Only records ending in a newline are committed. Ignore a torn final write.
-export function replay(text: string) {
+export function readRuns(text: string) {
   const results = [];
   let before: Snapshot | undefined;
   let agent:
@@ -44,7 +44,8 @@ export function replay(text: string) {
       agent = row;
       results.push({
         scenarioId,
-        ...score(row.scenario, row.raw, row.referenceTime),
+        agent: row as NonNullable<typeof agent>,
+        scored: score(row.scenario, row.raw, row.referenceTime),
       });
     }
     if (row.type === 'observed') {
@@ -52,7 +53,8 @@ export function replay(text: string) {
         throw new Error('Unmatched observation');
       results[results.length - 1] = {
         scenarioId,
-        ...score(agent.scenario, agent.raw, agent.referenceTime, {
+        agent,
+        scored: score(agent.scenario, agent.raw, agent.referenceTime, {
           before,
           diff: row.diff,
         }),
@@ -62,6 +64,17 @@ export function replay(text: string) {
   }
   if (!results.length) throw new Error('No complete agent records');
   return { runId, results };
+}
+
+export function replay(text: string) {
+  const { runId, results } = readRuns(text);
+  return {
+    runId,
+    results: results.map(({ scenarioId, scored }) => ({
+      scenarioId,
+      ...scored,
+    })),
+  };
 }
 
 async function main() {

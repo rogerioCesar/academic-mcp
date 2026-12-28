@@ -6,9 +6,6 @@ import type { ExpectedTools } from '../src/types/scenarios.types.js';
 import type { CallTrace, TraceMessage } from '../src/types/agent.js';
 import type { ExperimentMetrics } from '../src/types/metrics.types.js';
 import { aggregateSelection } from '../src/evaluators/selection.js';
-import { executeScenario } from '../src/runner.js';
-import type { OllamaClient } from '../src/clients/ollama.client.js';
-import type { Evaluator } from '../src/evaluators/llm-evaluator.js';
 
 const book = '10000001-0000-4000-8000-000000000001';
 const other = '10000001-0000-4000-8000-000000000002';
@@ -379,34 +376,4 @@ it('does not confirm a single requested loan after two successful writes', () =>
   expect(r.toolSelection.exactMatch).toBe(true);
   expect(r.repetitions.passed).toBe(false);
   expect(r.taskCompletion.passed).toBe(false);
-});
-it('does not let a positive language score override missing work or expose structural judgments to the judge', async () => {
-  let input: unknown;
-  const agent = {
-    chat: async () => ({
-      loopCompleted: true,
-      toolCalls: [],
-      history: [{ role: 'assistant', content: 'Done' }],
-      metrics: { tools: { executions: [] } },
-    }),
-  };
-  const judge = {
-    evaluate: async (data: unknown) => {
-      input = data;
-      return { language: { score: 4 }, passed: true };
-    },
-  };
-  const report = await executeScenario(
-    [],
-    scenarios[1],
-    agent as unknown as OllamaClient,
-    judge as unknown as Evaluator,
-  );
-  expect(Object.keys(input as object).sort()).toEqual([
-    'draftedText',
-    'finalAnswer',
-    'prompt',
-    'referenceTime',
-  ]);
-  expect(report.evaluation.activityCompleted).toBe(false);
 });

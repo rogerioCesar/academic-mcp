@@ -258,24 +258,9 @@ test('invalid policies fail before contacting the model', async (t) => {
 
 test('loop termination is independent of task assessment and judge availability', async (t) => {
   const { agent, chat } = setup(t, [response(), response(), response()]);
-  for (const [judge, expected] of [
-    [null, null],
-    [{ evaluate: async () => ({ language: { score: 1 } }) }, false],
-    [
-      {
-        evaluate: async () => {
-          throw new Error('judge unavailable');
-        },
-      },
-      null,
-    ],
-  ]) {
-    const report = await executeScenario(tools, scenario, agent, judge);
-    assert.equal(report.execution.loopCompleted, true);
-    assert.equal(report.evaluation.activityCompleted, expected);
-    if (judge && expected === null)
-      assert.equal(report.evaluation.judgeError, 'judge unavailable');
-  }
+  const report = await executeScenario(tools, scenario, agent);
+  assert.equal(report.execution.loopCompleted, true);
+  assert.equal(report.evaluation.activityCompleted, null);
   assert.deepEqual(chat.mock.calls[0].arguments[0].messages, [
     { role: 'user', content: scenario.prompt },
   ]);
@@ -303,14 +288,13 @@ test('the evaluator links recovered query results by ID after a blocked request'
     [{ name, annotations: { readOnlyHint: true } }],
     { ...scenario, expectedTools: [{ name, arguments: { x: 1 } }] },
     agent,
-    { evaluate: async () => ({ language: { score: 4 }, passed: true }) },
   );
   const checks = report.evaluation.deterministicEvaluation;
   assert.equal(checks.queryResults.passed, true);
   assert.equal(checks.toolExecution.passed, false);
   assert.equal(checks.toolSelection.passed, false);
-  assert.equal(report.evaluation.activityCompleted, true);
-  assert.equal(report.evaluation.llmEvaluation.passed, true);
+  assert.equal(checks.taskCompletion.passed, true);
+  assert.equal(report.evaluation.llmEvaluation, null);
   assert.equal(report.metrics.tools.callsAttempted, 2);
   assert.equal(report.execution.policy.errorPolicy, 'recover');
 });
@@ -357,7 +341,7 @@ test('one deadline covers cumulative model and tool time across rounds', async (
   assert.equal(result.metrics.latency.totalToolExecutionMs, 300);
 });
 
-test('a positive semantic score cannot confirm persistence after a lost response', async (t) => {
+test('a lost response leaves completion unknown', async (t) => {
   const { agent } = setup(
     t,
     [response('write')],
@@ -367,7 +351,6 @@ test('a positive semantic score cannot confirm persistence after a lost response
     tools,
     { ...scenario, expectedTools: [{ name: 'write', arguments: { x: 1 } }] },
     agent,
-    { evaluate: async () => ({ language: { score: 4 }, passed: true }) },
   );
   assert.equal(report.execution.stopReason, 'write_outcome_unknown');
   assert.equal(report.evaluation.activityCompleted, null);

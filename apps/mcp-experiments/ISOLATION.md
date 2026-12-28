@@ -63,11 +63,11 @@ npm --prefix apps/mcp-experiments run benchmark -- --list-tools
 ollama list
 npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-2 --no-judge
 npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-1 --no-judge
-# Lote completo com avaliador semântico
+# Lote completo. Execute o juiz separadamente após a coleta.
 npm --prefix apps/mcp-experiments run benchmark
 ```
 
-O script chama `--reset-only`. Ele dispensa o modelo e exige a pilha experimental ativa. Compare os valores `digest` de `reset_verified` nos diários. Devem coincidir para os mesmos dados. Em SC02, se o agente fizer o empréstimo correto, espere uma inclusão e uma baixa de uma unidade. SC01 deve começar sem esse empréstimo e terminar sem alterações. O diagnóstico sem juiz mantém o veredito semântico nulo. Ao trocar `DESCRIPTION_TYPE`, reaplique o comando `up` e confirme a identidade. Ao terminar, use `"${compose[@]}" stop` para preservar o volume.
+O script chama `--reset-only`. Ele dispensa o modelo e exige a pilha experimental ativa. Compare os valores `digest` de `reset_verified` nos diários. Devem coincidir para os mesmos dados. Em SC02, se o agente fizer o empréstimo correto, espere uma inclusão e uma baixa de uma unidade. SC01 deve começar sem esse empréstimo e terminar sem alterações. A coleta mantém o veredito semântico nulo. Para avaliar o diário, siga o [protocolo do juiz](BENCHMARK.md#julgamento-independente). Ao trocar `DESCRIPTION_TYPE`, reaplique o comando `up` e confirme a identidade. Ao terminar, use `"${compose[@]}" stop` para preservar o volume.
 
 O executor confere endereço, papel, nomes, marcador, tratamento e referência UTC das APIs e mantém bloqueios consultivos contra outro executor. Cada banco tem sua própria transação. Uma falha tardia pode deixar setores já restaurados. O lote para e a próxima execução repete a restauração completa. Após escrita incerta, aguarde o término das requisições e verifique a pilha antes de reiniciar. Não há retentativa automática. Os bloqueios não impedem escritas externas.
 

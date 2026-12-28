@@ -7,7 +7,6 @@ import { benchmarkReference } from './scenarios/reference.js';
 import { scenarios } from './scenarios/scenarios.js';
 import { executeScenario } from './runner.js';
 import { createReport } from './utils/create-report.js';
-import { Evaluator } from './evaluators/llm-evaluator.js';
 import { openSession, type Session } from './benchmark/session.js';
 import { createJournal } from './benchmark/journal.js';
 import { isolatedRun, restore } from './benchmark/run.js';
@@ -60,7 +59,7 @@ export async function main(args: string[]) {
       descriptionType,
       referenceTime: benchmarkReference,
       policy,
-      judgeEnabled: !!config && !values['no-judge'],
+      judgeEnabled: false,
       node: process.version,
       scenarios: config ? selected.map((s) => s.id) : [],
     });
@@ -75,7 +74,6 @@ export async function main(args: string[]) {
       const tools = await mcp.listTools();
       await journal.append('tools', { tools });
       const ollama = new OllamaClient(model, mcp, host);
-      const judge = values['no-judge'] ? null : new Evaluator(model, host);
       const results = [];
       for (const scenario of selected) {
         scenarioId = scenario.id;
@@ -83,7 +81,7 @@ export async function main(args: string[]) {
           session,
           journal,
           scenario,
-          (observe) => executeScenario(tools, scenario, ollama, judge, observe),
+          (observe) => executeScenario(tools, scenario, ollama, observe),
         );
         results.push(result);
         console.log(
@@ -93,7 +91,7 @@ export async function main(args: string[]) {
       await createReport(`single-${model}-${descriptionType}`, results, {
         model,
         descriptionType,
-        judgeEnabled: judge !== null,
+        judgeEnabled: false,
         runId: journal.runId,
       });
     }

@@ -9,10 +9,12 @@ for the MCP and Ollama settings. The standalone `--` passes options through npm.
 | Command | Behavior |
 | --- | --- |
 | `npm --prefix apps/mcp-experiments run dev -- --list-tools` | Print MCP tool names and exit. Only `MCP_SERVER_URL` is required. No inference or report. |
-| `npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7` | Run just sc-7 with both evaluators. |
+| `npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7` | Run just sc-7 with deterministic checks. |
 | `npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7 --no-judge` | Run sc-7 with deterministic checks only. |
 | `npm --prefix apps/mcp-experiments run benchmark -- --no-judge` | Run the full suite without the semantic judge. |
-| `npm --prefix apps/mcp-experiments run benchmark` | Run the full suite in the original order with both evaluators. |
+| `npm --prefix apps/mcp-experiments run benchmark` | Run the full suite in the original order with deterministic checks. |
+
+Run the [independent semantic judge](BENCHMARK.md#julgamento-independente) separately on an agent JSONL. The benchmark always defers judgment. The legacy `--no-judge` flag remains accepted.
 
 Use one exact [scenario ID](src/scenarios/scenarios.ts). Missing, unknown or
 repeated IDs and combining `--scenario` with `--list-tools` cause an error.
@@ -56,5 +58,5 @@ A tool failure interrupts the remaining batch. Recovery gives the model the erro
 - `callsRequested = callsAttempted + callsBlocked + callsNotAttempted`. Blocked calls were explicitly refused. A skipped batch tail is recorded as `not_attempted`.
 - `callsAttempted = callsSucceeded + callsFailed`. Only actual MCP attempts contribute to tool latency. A later recovery preserves the failed attempt and its error.
 - `execution.stopReason` distinguishes `final_response`, `round_limit`, `call_limit`, `timeout`, `model_length_limit`, `model_error`, `unknown_tool`, `tool_error` and `write_outcome_unknown`. Timeout takes precedence when a write times out. Truncated turns never dispatch tools.
-- `execution.loopCompleted` and the compatibility field `execution.completed` are true only for a normal final response. `evaluation.activityCompleted` requires confirmed operations, a final response and a language score of at least 3 of 4. See the [scoring protocol](BENCHMARK.md#avaliação-determinística-da-sprint-4). It is null without a usable score or if a write outcome is uncertain. A judge failure is recorded in `evaluation.judgeError`.
+- `execution.loopCompleted` and the compatibility field `execution.completed` are true only for a normal final response.
 - Keep reports private. They contain raw arguments, model messages, MCP payloads and errors.
