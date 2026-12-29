@@ -148,7 +148,13 @@ it('excludes journal I/O and retains repeated scenario identity through replay a
   let time = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => time);
   const plan = schedule([scenarios[0]], '2', '13');
-  const events: object[] = [{ type: 'start', plan: plan.map((p) => p.trial) }];
+  const events: object[] = [
+    {
+      type: 'start',
+      referenceTime: '2026-12-26T12:00:00Z',
+      plan: plan.map((p) => p.trial),
+    },
+  ];
   const journal: Journal = {
     runId: crypto.randomUUID(),
     path: 'mock',

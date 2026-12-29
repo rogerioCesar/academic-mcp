@@ -1,5 +1,7 @@
 # academic-mcp
 
+[Guia de experimentos no Fedora e no Windows com WSL 2](GUIA-EXPERIMENTOS.md) — instalação pelo fork, testes, bancos isolados, Ollama, replay e juiz semântico.
+
 ## Structure
 
 - apps/academic-platform: APIs monorepo

@@ -176,7 +176,11 @@ O processo usa `OLLAMA_HOST` local por padrão. O terminal prevalece sobre o .en
 
 O novo JSONL privado indicado por `[JOURNAL]` preserva o original. `judge_start` registra o hash do arquivo de origem, instruções e versão. Cada `judgment` liga `sourceRunId` e `scenarioId` ao modelo, resposta bruta, notas, justificativas, evidências e métricas exclusivas do juiz (`latencyMs`, `inputTokens`, `outputTokens`). Contagens ausentes ficam nulas. `complete` indica fim do processamento. Inspecione as ocorrências com `jq 'select(.type=="judgment") | {scenarioId,status,ratings,passed,activityCompleted,error,metrics}' arquivo.jsonl`.
 
-### Rubrica semantic-v1
+### Rubrica semantic-v2
+
+Desde a Sprint 9.4, cada dimensão aplicável exige pelo menos uma citação literal não vazia em `evidence`. Completude só pode citar a resposta final. Fidelidade e adequação também podem citar o texto redigido pelo agente em campos semânticos. O prompt e as observações não servem como fonte da citação. Para dimensões inaplicáveis, use `score: null`, justificativa e `evidence: []`. A conferência literal não determina se a citação sustenta a nota. Essa questão também deve ser examinada na comparação humana.
+
+O juiz deve responder como assistente, com `done: true`, `done_reason: "stop"` e sem chamadas de ferramenta. Um retorno incompleto, inclusive por limite de geração, é inválido mesmo que o JSON interno seja válido. O registro preserva o texto bruto quando disponível e guarda o corpo recebido em `rejectedEnvelope` nas falhas de validação ou HTTP. O cabeçalho `judge_start` liga `sourceDigest` e `sourceIntegrity` ao diário de origem. Use a mesma versão de rubrica para comparar tratamentos. Reavalie diários antigos se necessário. Não misture notas da versão anterior com esta sem identificá-las.
 
 - Completude (`completeness`) mede a cobertura do pedido na resposta final. Sem resposta final, fica nula.
 - Fidelidade (`fidelity`) mede se a resposta representa as observações disponíveis sem distorções e se os textos redigidos preservam a intenção do usuário. Aplica-se a texto redigido ou resposta final com observações. Uma consulta vazia decodificada também é evidência.

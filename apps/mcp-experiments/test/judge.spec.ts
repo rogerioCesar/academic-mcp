@@ -15,7 +15,7 @@ const input = {
 const rating = (score: number | null) => ({
   score,
   reasoning: 'Reason',
-  evidence: ['No books'],
+  evidence: score === null ? [] : ['No books'],
 });
 const valid = {
   completeness: rating(3),
@@ -25,7 +25,8 @@ const valid = {
 const evaluator = new Evaluator('independent', 'http://localhost:11434', 1000);
 function answer(raw: string) {
   return Response.json({
-    message: { content: raw },
+    message: { role: 'assistant', content: raw },
+    done_reason: 'stop',
     prompt_eval_count: 32,
     eval_count: 10,
     done: true,
@@ -120,7 +121,7 @@ it('rejudges committed raw records sequentially, preserving invalid judgments an
         raw: {
           loopCompleted: true,
           toolCalls: [],
-          history: [{ role: 'assistant', content: 'Done' }],
+          history: [{ role: 'assistant', content: 'No books' }],
           metrics: { tools: { executions: [] } },
         },
       },
@@ -167,4 +168,92 @@ it('rejudges committed raw records sequentially, preserving invalid judgments an
     activityCompleted: false,
   });
   expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe('independent');
+});
+
+it.each([[], ['Invented'], ['List books'], ['No books', 'fabrication']])(
+  'rejects unsupported evidence %j',
+  async (...evidence) => {
+    const raw = JSON.stringify({
+      ...valid,
+      completeness: { ...rating(4), evidence },
+    });
+    vi.stubGlobal('fetch', async () => answer(raw));
+    expect(await evaluator.evaluate(input)).toMatchObject({
+      status: 'invalid',
+      raw,
+      passed: null,
+      metrics: { status: 'invalid' },
+    });
+  },
+);
+it('rejects evidence on an inapplicable dimension', async () => {
+  const raw = JSON.stringify({
+    ...valid,
+    fidelity: { ...rating(null), evidence: ['No books'] },
+  });
+  vi.stubGlobal('fetch', async () => answer(raw));
+  expect(
+    (await evaluator.evaluate({ ...input, observations: [] })).status,
+  ).toBe('invalid');
+});
+it.each([
+  { done: false },
+  { done: undefined },
+  { done_reason: 'cancelled' },
+  { role: 'user' },
+])('rejects incomplete or non-assistant responses %j', async (change) => {
+  const raw = JSON.stringify(valid);
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      done: true,
+      done_reason: 'stop',
+      ...change,
+      message: {
+        role: 'role' in change ? change.role : 'assistant',
+        content: raw,
+      },
+    }),
+  );
+  expect(await evaluator.evaluate(input)).toMatchObject({
+    status: 'invalid',
+    raw,
+    passed: null,
+  });
+});
+
+it('accepts a draft citation for fidelity and appropriateness only', async () => {
+  const text = 'Special needs request';
+  const draft = { ...rating(3), evidence: [text] };
+  const inputWithDraft = {
+    ...input,
+    draftedText: [{ field: 'description', text }],
+  };
+  const respond = (completeness: ReturnType<typeof rating>) =>
+    answer(
+      JSON.stringify({ completeness, fidelity: draft, appropriateness: draft }),
+    );
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(respond(rating(4)))
+      .mockResolvedValueOnce(respond(draft)),
+  );
+  expect((await evaluator.evaluate(inputWithDraft)).status).toBe('valid');
+  expect((await evaluator.evaluate(inputWithDraft)).status).toBe('invalid');
+});
+it.each([
+  [200, 'invalid'],
+  [503, 'error'],
+] as const)('preserves unreadable judge body HTTP %i', async (code, status) => {
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response('bad response', { status: code }),
+  );
+  expect(await evaluator.evaluate(input)).toMatchObject({
+    status,
+    passed: null,
+    rejectedEnvelope: 'bad response',
+    metrics: { status },
+  });
 });

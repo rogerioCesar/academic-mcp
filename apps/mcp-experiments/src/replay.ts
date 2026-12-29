@@ -1,9 +1,10 @@
+import { collection } from './benchmark/integrity.js';
 import { summarizeEvaluations } from './evaluators/selection.js';
 import type { Trial } from './benchmark/plan.js';
 import { readFile, writeFile } from 'node:fs/promises';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { score } from './benchmark/score.js';
-import { scoringVersions } from './benchmark/provenance.js';
+import { scoringVersions, revision } from './benchmark/provenance.js';
 import type { Scenario } from './types/scenarios.types.js';
 import type { Raw } from './benchmark/effects.js';
 import type { Snapshot } from './benchmark/session.js';
@@ -26,10 +27,8 @@ export function readRuns(text: string) {
   let descriptionType: string | undefined;
   let runId: string | undefined;
   let scenarioId: string | undefined;
-  for (const line of text.split('\n').slice(0, -1)) {
-    const row = JSON.parse(line);
-    if (row.version !== 1 || !row.runId || (runId && row.runId !== runId))
-      throw new Error('Unknown or mixed journal');
+  const { rows, integrity, sourceDigest } = collection(text);
+  for (const row of rows) {
     runId = row.runId;
     if (row.type === 'start') {
       const { suite, suiteVersion, protocol, manifestVersion } = row;
@@ -43,12 +42,6 @@ export function readRuns(text: string) {
       before = undefined;
     }
     if (row.type === 'reset_verified') {
-      if (
-        createHash('sha256')
-          .update(JSON.stringify(row.before))
-          .digest('hex') !== row.digest
-      )
-        throw new Error('Invalid baseline digest');
       metadata = {
         order: row.order,
         repetition: row.repetition,
@@ -97,15 +90,35 @@ export function readRuns(text: string) {
     }
   }
   if (!results.length) throw new Error('No complete agent records');
-  return { runId, descriptionType, results, planned, resumedFrom, design };
+  return {
+    runId,
+    descriptionType,
+    results,
+    planned,
+    resumedFrom,
+    design,
+    integrity,
+    sourceDigest,
+  };
 }
 
 export function replay(text: string) {
-  const { runId, descriptionType, results, planned, resumedFrom, design } =
-    readRuns(text);
+  const {
+    runId,
+    descriptionType,
+    results,
+    planned,
+    resumedFrom,
+    design,
+    integrity,
+    sourceDigest,
+  } = readRuns(text);
   return {
     runId,
     ...design,
+    integrity,
+    sourceDigest,
+    replayVersion: 'replay-v2',
     descriptionType,
     resumedFrom,
     selectionSummary: summarizeEvaluations(
@@ -124,9 +137,12 @@ async function main() {
   const path = process.argv[2];
   if (!path) throw new Error('Specify the path to a JSONL journal');
   const output = path + '.' + randomUUID() + '.replay.json';
+  const report = replay(await readFile(path, 'utf8'));
+  const replayRevision = await revision().catch(() => null);
+  if (!replayRevision) console.warn('Git revision unavailable for replay');
   await writeFile(
     output,
-    JSON.stringify(replay(await readFile(path, 'utf8')), null, 2),
+    JSON.stringify({ ...report, replayRevision }, null, 2),
     { flag: 'wx', mode: 0o600 },
   );
   console.log(output);

@@ -21,12 +21,16 @@ export function verifyCatalog(
     throw new Error('MCP catalog mismatch for ' + treatment);
 }
 
-export async function environment() {
+export async function revision() {
   const git = async (...args: string[]) =>
     (await promisify(execFile)('git', args)).stdout.trim();
   const commit = await git('rev-parse', 'HEAD');
   if (!/^[a-f0-9]{40,64}$/.test(commit))
     throw new Error('Git revision unavailable');
+  return { commit, dirty: !!(await git('status', '--porcelain')) };
+}
+
+export async function environment() {
   const cpu = cpus();
   const graphics: string[] = [];
   for (const entry of await readdir('/sys/class/drm').catch(() => [])) {
@@ -39,8 +43,7 @@ export async function environment() {
     if (id) graphics.push(id);
   }
   return {
-    commit,
-    dirty: !!(await git('status', '--porcelain')),
+    ...(await revision()),
     node: process.version,
     hardware: {
       cpu: cpu[0]?.model ?? null,

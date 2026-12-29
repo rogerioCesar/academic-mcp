@@ -89,7 +89,7 @@ npm --prefix apps/mcp-experiments run benchmark -- --resume results/UUID.jsonl
 
 ## Diário e replay sem serviços
 
-Cada execução cria um UUID e um JSONL privado em `apps/mcp-experiments/results/`. Cada linha completa é sincronizada em disco. O cabeçalho registra configuração e ferramentas. O evento `reset_verified` contém o estado inicial e seu SHA-256. `resetMs` inclui validação e restauração e fica fora da latência de inferência. O evento `agent` grava cenário, gabarito e retorno bruto antes da comparação e do juiz. Apenas o prompt e as ferramentas seguem para o agente. `observed` guarda as diferenças e `result` a avaliação. O JSON consolidado é produzido ao fim do lote. Preserve os diários em armazenamento privado, pois contêm dados, perguntas e respostas.
+Cada execução cria um UUID e um JSONL privado em `apps/mcp-experiments/results/`. Cada linha completa é sincronizada em disco. O cabeçalho registra configuração e ferramentas. O evento `reset_verified` contém o estado inicial e seu SHA-256. `resetMs` inclui validação e restauração e fica fora da latência de inferência. O evento `agent` grava cenário, gabarito e retorno bruto antes da comparação e do juiz. O agente recebe o prompt, as ferramentas e, se escolhido, o contexto comum de domínio. O gabarito permanece no executor. `observed` guarda as diferenças e `result` a avaliação. O JSON consolidado é produzido ao fim do lote. Preserve os diários em armazenamento privado, pois contêm dados, perguntas e respostas.
 
 Substitua o nome abaixo pelo UUID exibido em `[JOURNAL]`. O caminho é relativo ao módulo.
 
@@ -97,4 +97,18 @@ Substitua o nome abaixo pelo UUID exibido em `[JOURNAL]`. O caminho é relativo 
 npm --prefix apps/mcp-experiments run replay -- results/UUID.jsonl
 ```
 
-O replay aplica o avaliador determinístico atual aos gabaritos gravados, sem banco, MCP ou modelo. Cria outro arquivo e mantém o julgamento semântico original no diário. Uma última linha incompleta é ignorada. Sem observação após o agente, `databaseEffects` fica nulo. Uma interrupção durante a própria conversa pode perder a conversa em andamento, mas preserva os registros anteriores. Um diário só de reset não contém atividade para reavaliar.
+O replay aplica o avaliador determinístico atual aos gabaritos gravados, sem banco, MCP ou modelo. Cria outro arquivo e preserva os diários originais de coleta e julgamento. Uma última linha incompleta é ignorada. Sem observação após o agente, `databaseEffects` fica nulo. Uma interrupção durante a própria conversa pode perder a conversa em andamento, mas preserva os registros anteriores. Um diário só de reset não contém atividade para reavaliar.
+
+### Integridade do replay na Sprint 9.4
+
+O primeiro evento dos novos diários registra `integrityVersion: chain-v1`. O campo `checksum` de cada linha é o SHA-256 do checksum anterior em hexadecimal (vazio na primeira linha) concatenado com a serialização JSON do evento antes de incluir o próprio checksum. A exportação também confere essa cadeia. Isso detecta edições acidentais, lacunas internas e reordenações. A cadeia não autentica a autoria e não detecta sozinha a remoção de todo o final do arquivo. Arquive uma cópia privada do diário e seu SHA-256 separadamente.
+
+Antes de pontuar, replay e juiz conferem a execução, o relógio, os hashes disponíveis do catálogo, a sequência do plano, o cenário gravado (incluindo prompt e gabarito), a repetição, o estado inicial e sua versão. Uma inconsistência interrompe a leitura. A retomada compartilha essa validação e também reconstrói o plano com o código atual. Um diário histórico pode ser reavaliado sem satisfazer as exigências para retomar.
+
+O arquivo da CLI `replay-v2` inclui o hash do texto de origem em `sourceDigest`, as versões dos avaliadores e a revisão do código em `replayRevision` (nula com aviso se Git estiver indisponível). Leia as três propriedades de `integrity` em conjunto.
+
+- `status: verified` indica cadeia e plano verificados para os registros presentes. `partial` indica evidências limitadas nos arquivos anteriores, sem inventar hashes que faltam.
+- `torn: true` indica uma última linha sem quebra final. O replay considera só os eventos confirmados anteriores. O hash da origem inclui o trecho incompleto.
+- `complete: true` exige o evento final `complete` sem linha interrompida. Não implica sucesso do agente nem aprovação semântica.
+
+Consulte o [guia de execução e testes ponta a ponta](../../GUIA-EXPERIMENTOS.md). Os diários de integração usam respostas roteirizadas e devem ficar separados da amostra científica.

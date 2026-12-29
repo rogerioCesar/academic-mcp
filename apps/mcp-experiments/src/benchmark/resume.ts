@@ -1,5 +1,5 @@
+import { collection } from './integrity.js';
 import type { Tool } from '@modelcontextprotocol/client';
-import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
@@ -38,14 +38,10 @@ const header = z.looseObject({
 // which requests may already have reached the server.
 export function resumePlan(text: string) {
   if (!text.endsWith('\n')) throw new Error('Incomplete journal');
-  const rows = text
-    .slice(0, -1)
-    .split('\n')
-    .map((line) => JSON.parse(line));
+  const { rows, sourceDigest } = collection(text);
   const start = header.parse(rows[0]);
   const validated = rows[2];
   if (
-    rows.some((r) => r.version !== 1 || r.runId !== start.runId) ||
     rows[1]?.type !== 'tools' ||
     validated?.type !== 'validated' ||
     rows.at(-1)?.type !== 'failure'
@@ -72,53 +68,19 @@ export function resumePlan(text: string) {
     throw new Error('Plan or scenario version mismatch');
 
   const previousTools = hash(rows[1].tools);
-  let count = 0;
-  let datasetVersion = start.resumedFrom?.datasetVersion;
-  let previous = 'validated';
-  const after: Record<string, string[]> = {
-    reset_started: ['validated', 'result'],
-    reset_failed: ['reset_started'],
-    reset_verified: ['reset_started'],
-    agent: ['reset_verified'],
-    observed: ['agent'],
-    result: ['observed'],
-  };
-  for (const row of rows.slice(3)) {
-    if (row.type === 'reset_started') count++;
-    const trial = plan[count - 1]?.trial;
-    if (
-      !trial ||
-      Object.entries(trial).some(([field, value]) => row[field] !== value)
-    )
-      throw new Error('Journal order mismatch');
-    if (row.type === 'failure' && row === rows.at(-1)) break;
-    if (
-      row.type === 'agent' &&
-      (hash(row.scenario) !== trial.scenarioVersion ||
-        row.referenceTime !== start.referenceTime ||
-        row.datasetVersion !== datasetVersion)
-    )
-      throw new Error('Agent record does not match plan');
-    if (!Object.hasOwn(after, row.type) || !after[row.type].includes(previous))
-      throw new Error('Invalid journal sequence');
-    if (row.type === 'reset_verified') {
-      const digest = createHash('sha256')
-        .update(JSON.stringify(row.before))
-        .digest('hex');
-      if (
-        digest !== row.digest ||
-        (datasetVersion && digest !== datasetVersion)
-      )
-        throw new Error('Invalid baseline digest');
-      datasetVersion = digest;
-    }
-    previous = row.type;
-  }
+  // The shared reader validates every transition and the baseline. Skip all
+  // started trials, even if the last one ended before recording its result.
+  const count = rows.filter((row) => row.type === 'reset_started').length;
+  if (!count || rows.at(-1)?.order !== plan[count - 1]?.trial.order)
+    throw new Error('Journal order mismatch');
+  const datasetVersion =
+    rows.find((row) => row.type === 'reset_verified')?.digest ??
+    start.resumedFrom?.datasetVersion;
   if (count >= plan.length) throw new Error('No pending trials');
   const resumedFrom = {
     runId: start.runId,
     rootRunId: start.resumedFrom?.rootRunId ?? start.runId,
-    journalDigest: createHash('sha256').update(text).digest('hex'),
+    journalDigest: sourceDigest,
     datasetVersion,
   };
   return {

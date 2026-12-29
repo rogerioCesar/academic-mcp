@@ -1,3 +1,4 @@
+import { readJournal } from './benchmark/integrity.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -28,9 +29,8 @@ export function csv(rows: Row[]) {
 }
 
 export function exportJournal(text: string) {
-  const lines = text.split('\n');
-  const torn = !!lines.pop();
-  const events = lines.map((line) => envelope.parse(JSON.parse(line)));
+  const { rows, torn } = readJournal(text);
+  const events = rows.map((row) => envelope.parse(row));
   const first = events[0];
   if (first?.type === 'failure')
     return {

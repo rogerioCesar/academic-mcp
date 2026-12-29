@@ -1,7 +1,6 @@
 import { environment, modelIdentity } from './benchmark/provenance.js';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { createHash } from 'node:crypto';
 import { config } from 'dotenv';
 import { readRuns } from './replay.js';
 import { createJournal, type Journal } from './benchmark/journal.js';
@@ -117,7 +116,8 @@ async function main() {
       plan: source.results
         .map(({ agent, scored, ...trial }) => trial)
         .filter((t) => t.order !== undefined),
-      sourceDigest: createHash('sha256').update(text).digest('hex'),
+      sourceDigest: source.sourceDigest,
+      sourceIntegrity: source.integrity,
       rubricVersion,
       instructions,
       judgeModel: judge.model,
