@@ -4,42 +4,44 @@ Este guia usa a branch `research/experimental-validation-rogerio` do fork [roger
 
 **Dados** — os testes em memória dispensam Docker e modelos. A coleta, o seed e o teste opcional com PostgreSQL substituem todos os dados de dez tabelas dos quatro bancos experimentais. Use somente a pilha isolada com dados sintéticos. Não copie senhas, volumes, `node_modules` ou diários privados para o Git.
 
-## 1. Fedora 45 no notebook atual
+## 1. Reprodução por revisão e Fedora 45
 
-### Conferir a cópia e publicar a Sprint 9.4
-
-O fork é sua cópia do repositório no GitHub. Neste notebook `origin` aponta para o projeto de Carlos e `meu-fork` aponta para o seu. Um commit existe primeiro no seu disco. A segunda máquina só o recebe depois do push ao fork. Consulte o [guia de forks do GitHub](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo).
+O pesquisador precisa apenas de acesso de leitura ao fork. Preserve uma cópia deste guia fora do repositório antes de selecionar uma versão histórica. No Fedora, se ainda não clonou, use o bloco abaixo. No Windows, prepare o Ubuntu pela seção 2 primeiro.
 
 ```bash
-cd ~/projetos/academic-mcp
-git status -sb
-git remote -v
-git branch --show-current
-git log -1 --oneline
+mkdir -p ~/projetos
+cd ~/projetos
+git clone -c core.autocrlf=false --branch research/experimental-validation-rogerio https://github.com/rogerioCesar/academic-mcp.git
+cd academic-mcp
 ```
 
-Antes de publicar, faça os testes da seção 3. Se a Sprint 9.4 ainda estiver sem commit, confira se está na branch acima. Revise os arquivos e execute manualmente uma única vez. Se houver alterações alheias à sprint no índice, pare para revisá-las.
+Em uma cópia limpa, escolha **uma** revisão, antes da instalação. O piloto v1.0-experimental corresponde ao SHA abaixo. A tag v1.0.1-experimental também aponta para ele no fork consultado. Confira as referências publicadas. Se o nome desejado faltar no remoto, use o SHA. Para a Sprint 9.5 use o segundo SHA, que inclui as métricas complementares. Se trocar de revisão depois da instalação, reinstale dependências e reconstrua as imagens.
 
 ```bash
-git add README.md GUIA-EXPERIMENTOS.md apps/academic-platform/test/library-harness.ts apps/academic-platform/test/library.e2e-spec.ts
-git add apps/mcp-server/package.json apps/mcp-server/test/catalog.e2e-spec.ts apps/mcp-server/test/loopback.mjs
-git add apps/mcp-experiments/{package.json,BENCHMARK.md,ISOLATION.md,scripts/e2e.mjs}
-git add apps/mcp-experiments/src/{benchmark/{integrity,journal,provenance,resume},evaluators/llm-evaluator,export,judge,replay,types/evaluation}.ts
-git add apps/mcp-experiments/test/{integrity,judge,metrics}.spec.ts
-git diff --cached --stat
-git diff --cached --check
-git diff --cached
+git fetch --tags origin
+git tag -l 'v1*'
+# Piloto
+REV=46e91187df08170c255d362a3a431f7cd8c3c188
+# Para a coleta com métricas complementares, troque a linha acima por
+# REV=6d72d26c33012d0269920f4036fed4f92eccebbe
+# Ou escolha uma tag disponível, por exemplo REV=v1.0.1-experimental
+git status --porcelain
 ```
 
-Se o conteúdo estiver correto, publique com os comandos abaixo. Anote o código completo do commit para conferir no Windows.
+Se houver alterações, preserve-as e use outra cópia. Em uma árvore limpa, fixe a revisão. O estado detached HEAD é apropriado para reprodução. Compare a saída com o SHA do protocolo escolhido. Na cópia do mantenedor o remoto do fork pode chamar-se `meu-fork`.
 
 ```bash
-git commit -m 'fix(experiments): verify journal integrity and semantic evidence with end-to-end coverage'
-git push -u meu-fork research/experimental-validation-rogerio
+git switch --detach "$REV"
 git rev-parse HEAD
+git status --porcelain
 ```
 
-Se a rede ou o GitHub recusarem o envio, o commit continua local. Confira o nome do fork, sua conta e o acesso de escrita. Não coloque tokens no URL. Se já publicou a sprint, pule esse bloco.
+### Ambiente e evidência
+
+- Notebook do piloto informado pelo pesquisador com Fedora 45, KDE Plasma/Wayland, Intel i7-1165G7 (4 núcleos, 8 threads), 20 GiB de RAM e Iris Xe integrada. A presença da GPU não comprova aceleração. Os diários registram Node 26.12.1 e Ollama 0.40.16.
+- Na revisão do guia em Fedora 45 foram observados npm 11.20.0, Git 2.56.1, Docker Engine 29.10.2 e Compose 5.8.1. Esses valores documentam a máquina inspecionada, sem provar as versões de todos os pilotos. Use os lockfiles e Compose com suporte a `!override` e `!reset`.
+- Não há mínimo empírico de CPU, RAM ou disco. Para planejamento, estime pelo menos quatro núcleos e 20 GiB de RAM, com folga adicional para Windows e WSL (24–32 GiB estimados). Confira disco para imagens, modelo, diários e derivados. Monitore swap e espaço no piloto. Construa uma imagem por vez.
+- Windows 11 com Ubuntu em WSL 2 é um procedimento proposto, **sem validação empírica em instalação limpa**. Registre os recursos reais disponíveis ao Ubuntu.
 
 ### Verificar o ambiente
 
@@ -52,7 +54,7 @@ getenforce
 command -v curl jq openssl
 ```
 
-Use Node 26 e Compose recente com suporte a [mesclagem de arquivos e substituição de valores](https://docs.docker.com/reference/compose-file/merge/). Mantenha o SELinux em `Enforcing`. As montagens dos scripts já usam `ro,Z`. Se faltar alguma ferramenta auxiliar, instale manualmente com `sudo dnf install git curl jq openssl`. Seu notebook já usa Docker Engine. Para verificar instalações novas, consulte [Docker no Fedora](https://docs.docker.com/engine/install/fedora/). Se o serviço estiver parado, use `sudo systemctl start docker`. Use a seção 3 agora.
+Use Node 26 e Compose recente com suporte a [mesclagem de arquivos e substituição de valores](https://docs.docker.com/reference/compose-file/merge/). Mantenha o SELinux em `Enforcing`. As montagens dos scripts já usam `ro,Z`. Se faltar alguma ferramenta auxiliar, instale manualmente com `sudo dnf install git curl jq openssl tmux util-linux`. Seu notebook já usa Docker Engine. Para verificar instalações novas, consulte [Docker no Fedora](https://docs.docker.com/engine/install/fedora/). Se o serviço estiver parado, use `sudo systemctl start docker`. Use a seção 3 agora.
 
 ## 2. Windows 11 em outra máquina
 
@@ -83,7 +85,7 @@ Daqui em diante, use o terminal Ubuntu. Os comandos com `sudo` neste terminal pe
 
 ```bash
 sudo apt update
-sudo apt install -y git curl jq openssl ca-certificates build-essential zstd less
+sudo apt install -y git curl jq openssl ca-certificates build-essential zstd less tmux util-linux
 docker version
 docker compose version
 ```
@@ -132,7 +134,7 @@ git pull --ff-only origin research/experimental-validation-rogerio
 git rev-parse HEAD
 ```
 
-Se houver trabalho local ou divergência entre branches, revise antes de prosseguir. Para publicar novos commits feitos no Windows, use `git push origin research/experimental-validation-rogerio`. No Fedora atual, o remoto equivalente se chama `meu-fork`.
+Se houver trabalho local ou divergência entre branches, revise antes de prosseguir. Antes da seção 3, fixe a revisão da seção 1.
 
 ## 3. Dependências, compilação e testes sem bancos
 
@@ -191,6 +193,12 @@ EXPERIMENT_REFERENCE_TIME=2026-12-26T12:00:00Z
 DESCRIPTION_TYPE=concise
 OLLAMA_HOST=http://127.0.0.1:11434
 OLLAMA_MODEL=qwen3.5:4b
+OLLAMA_SEED=42
+OLLAMA_TIMEOUT_MS=1800000
+AGENT_ERROR_POLICY=recover
+AGENT_MAX_ROUNDS=10
+AGENT_MAX_CALLS=100
+AGENT_TIMEOUT_MS=1800000
 ENV
 )
 git check-ignore .env.benchmark .env.benchmark.admin
@@ -288,21 +296,187 @@ npm --prefix apps/mcp-experiments run benchmark -- --list-tools
 npm --prefix apps/mcp-experiments run benchmark -- --scenario sc-7 --domain-context
 ```
 
-O contexto adicional fornece o relógio de referência e vocabulário de domínio. Use a mesma opção em todos os tratamentos que comparar. Um erro do agente também é um resultado a guardar. Para observar uma segunda execução independente de SC02, use `--scenario sc-2 --repetitions 2 --domain-context` no lugar das opções acima. Confira os hashes de `reset_verified` na próxima seção.
+O contexto adicional fornece o relógio de referência e vocabulário de domínio. Use a mesma opção em todos os tratamentos que comparar. Um erro do agente também é um resultado a guardar. Para observar duas repetições de SC02, use `--scenario sc-2 --repetitions 2 --domain-context` no lugar das opções acima. Confira os hashes de `reset_verified` na próxima seção.
 
-### Lotes opcionais
+### Coleta científica por blocos
 
-Escolha o lote de acordo com sua pergunta científica. O primeiro comando executa 30 cenários com três repetições, totalizando 90 posições para o tratamento ativo. O segundo usa a suíte complementar de quatro cenários de coordenação. Rode somente um lote de cada vez. A semente fixa a ordem por repetição.
+**Use apenas para uma coleta nova aprovada.** A listagem é diagnóstico. Separe os testes de integração em `results/e2e` e os pilotos em arquivo privado próprio. Os oito lotes de cada bloco científico substituem dados nos quatro bancos e executam o modelo real. Um diário encerrado com `complete` pode conter falhas do agente. Preserve todas.
+
+O [protocolo](apps/mcp-experiments/EXPERIMENTAL-PROTOCOL.md) propõe três blocos sequenciais, com uma repetição interna por lote. Cada tratamento executa primeiro `core` (30 cenários) e depois `coordination` (4). São 4 × 30 × 3 = 360 posições principais e 4 × 4 × 3 = 48 complementares. Os 24 lotes somam 408 posições, 136 por bloco. SC14 aparece nas duas suítes. Não conte essa sobreposição como observações independentes.
+
+| Bloco externo | Seed da ordem | Sequência dos tratamentos |
+| --- | --- | --- |
+| 1 | 20261228 | concise, moderate, detailed, coordinated |
+| 2 | 20261229 | moderate, coordinated, concise, detailed |
+| 3 | 20261230 | detailed, concise, coordinated, moderate |
+
+Esta é uma proposta para nova coleta. Registre a aprovação antes de iniciar. A rotação não equilibra quatro posições em três blocos. O contraste principal é detailed × coordinated. Use cenário como unidade pareada e repetições para estabilidade funcional e variação temporal. O campo interno `repetition` vale sempre 1. Para as análises, associe `runId` ao bloco externo, tratamento, posição e suíte no manifesto. Dentro de cada diário use `order`. Nunca deduza o bloco pelo horário ou altere o JSONL.
+
+### Evitar pausas no Fedora e no Windows
+
+No Fedora, deixe o notebook ventilado, na tomada e com a tampa aberta. Em Configurações do Sistema → Gerenciamento de energia, no perfil conectado à tomada, desative temporariamente a suspensão automática por inatividade. Restaure a preferência ao terminar. A tela pode apagar e travar. Não encerre a sessão. O [systemd-inhibit](https://man7.org/linux/man-pages/man1/systemd-inhibit.1.html) protege o comando durante o bloco. O [tmux](https://github.com/tmux/tmux/wiki/Getting-Started) permite desconectar o terminal. Nenhum deles protege contra reinicialização, bateria crítica, suspensão forçada ou falha dos serviços.
+
+No Windows 11, nas configurações de energia do **Windows**, defina suspensão na tomada como Nunca durante a coleta e restaure depois. Mantenha Windows, Docker Desktop e WSL ativos. Não use `wsl --shutdown`. O bloqueio do Linux no WSL não controla a energia do Windows.
+
+No Bash, confira as permissões na própria sessão. Se necessário instale `tmux` manualmente com o gerenciador de pacotes. A execução sem acompanhamento exige Docker acessível pelo usuário sem interação. Se `docker info` falhar, pare e consulte o administrador. Não mantenha senhas em scripts, não execute o bloco inteiro como root, nem conte com a validade do cache do sudo. Acesso ao socket Docker é privilegiado.
 
 ```bash
-npm --prefix apps/mcp-experiments run benchmark -- --domain-context --repetitions 3 --order-seed 20261228
+cd ~/projetos/academic-mcp
+docker info --format '{{.ServerVersion}}'
+docker compose version
+tmux -V
+# Apenas Fedora
+systemd-inhibit --what=sleep:idle --mode=block --why="Teste Academic MCP" true
+```
+
+### Preparação e execução de um bloco
+
+Depois de iniciar e verificar a pilha na seção 4, salve este roteiro **fora do Git**. O bloco abaixo apenas grava o arquivo. Use uma sessão sem variáveis de outras instalações. Temperatura 0, contexto 16384 e thinking desligado são fixos em `src/benchmark/plan.ts`. O script explicita as variáveis restantes. Ele valida o digest do piloto e a versão do Ollama. Se não estiverem disponíveis, registre outra condição experimental antes de mudar a referência.
+
+Antes de cada lote, o roteiro solicita [pré-carregamento do modelo](https://docs.ollama.com/faq) sem prompt, com o mesmo contexto, e confere residência. Esse aquecimento padroniza a preparação, sem garantir caches idênticos. Registre aceleração, memória, swap, uso dos contêineres e carga. Observe também temperatura e alimentação. No WSL, registre limites de memória da VM e carga do Windows. Monitore de outro terminal com `free -h`, `uptime`, `ollama ps` e `docker stats`. Evite compilações e outros modelos simultâneos.
+
+```bash
+umask 077
+mkdir -p "$HOME/academic-mcp-research"
+cat > "$HOME/academic-mcp-research/bloco.sh" <<'BLOCO'
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$HOME/projetos/academic-mcp"
+block=${1:?Informe 1, 2 ou 3}
+case "$block" in
+  1) treatments=(concise moderate detailed coordinated);;
+  2) treatments=(moderate coordinated concise detailed);;
+  3) treatments=(detailed concise coordinated moderate);;
+  *) exit 2;;
+esac
+seed=$((20261227 + block))
+root="$HOME/academic-mcp-research/scientific"
+dir="$root/block-$block"
+mkdir -p "$root"
+exec 9>"$root/collection.lock"
+flock -n 9 || exit 1
+[[ -z "$(git status --porcelain)" ]] || { echo 'Use revisão limpa'; exit 1; }
+rev=$(git rev-parse HEAD)
+docker info --format '{{.ServerVersion}}'
+compose=(docker compose --env-file .env.benchmark.admin --env-file .env.benchmark
+  -p academic-mcp-benchmark -f docker-compose.yml -f compose.benchmark.yml)
+"${compose[@]}" config --quiet
+export AGENT_ERROR_POLICY=recover AGENT_MAX_ROUNDS=10 AGENT_MAX_CALLS=100
+export AGENT_TIMEOUT_MS=1800000 OLLAMA_TIMEOUT_MS=1800000 OLLAMA_SEED=42
+export MCP_SERVER_URL=http://127.0.0.1:53000/mcp EXPERIMENT_REFERENCE_TIME=2026-12-26T12:00:00Z
+export OLLAMA_HOST=http://127.0.0.1:11434 OLLAMA_MODEL=qwen3.5:4b
+digest=d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04
+set_experimental_treatment() {
+  case "$1" in concise|moderate|detailed|coordinated) ;; *) return 2;; esac
+  export DESCRIPTION_TYPE="$1"
+  "${compose[@]}" up -d --no-build --no-deps mcp-server
+  for ((i=0;i<60;i++)); do
+    if curl -fsS --max-time 5 http://127.0.0.1:53000/benchmark/identity |
+      jq -e --arg t "$1" --arg ref "$EXPERIMENT_REFERENCE_TIME" '
+      .descriptionType==$t and (.databases|length)==4 and
+      all(.databases[]; .role=="academic_experiment" and .referenceTime==$ref and (.database|endswith("_experiment")))' >/dev/null
+    then return 0; fi
+    sleep 2
+  done
+  echo 'Identidade MCP indisponível ou divergente' >&2
+  return 1
+}
+prepare_model() {
+  curl -fsS "$OLLAMA_HOST/api/version" | jq -e '.version=="0.40.16"'
+  curl -fsS "$OLLAMA_HOST/api/tags" | jq -e --arg d "$digest" --arg m "$OLLAMA_MODEL" 'any(.models[]; .name==$m and .digest==$d)'
+  curl -fsS "$OLLAMA_HOST/api/ps" | jq -e --arg d "$digest" 'all(.models[]; .digest==$d)'
+  curl -fsS --max-time 600 "$OLLAMA_HOST/api/generate" -H 'Content-Type: application/json' \
+    -d '{"model":"qwen3.5:4b","stream":false,"options":{"num_ctx":16384}}' | jq -e '.done==true'
+  curl -fsS "$OLLAMA_HOST/api/ps" | jq -e --arg d "$digest" '(.models|length)==1 and .models[0].digest==$d'
+}
+monitor() {
+  date -u; uptime; free -h; df -h .; ollama ps
+  "${compose[@]}" stats --no-stream
+}
+# mkdir sem -p impede reinício acidental do mesmo bloco
+mkdir "$dir"
+{ git rev-parse HEAD; uname -a; lscpu; node -v; npm -v; docker --version; docker compose version; } > "$dir/environment.txt"
+position=0
+for t in "${treatments[@]}"; do
+  position=$((position+1))
+  set_experimental_treatment "$t"
+  for suite in core coordination; do
+    [[ "$(git rev-parse HEAD)" == "$rev" && -z "$(git status --porcelain)" ]]
+    batch="$dir/$position-$t-$suite"
+    mkdir "$batch"
+    echo "Iniciando $batch"
+    prepare_model > "$batch/warmup.log"
+    monitor > "$batch/before.txt"
+    start=$(date -u +%FT%TZ)
+    code=0
+    npm --prefix apps/mcp-experiments run benchmark -- --suite "$suite" \
+      --domain-context --repetitions 1 --order-seed "$seed" >"$batch/run.log" 2>&1 || code=$?
+    printf '%s\n' "$code" > "$batch/exit-code"
+    rel=$(awk '/^\[JOURNAL\] / {print $2; exit}' "$batch/run.log")
+    [[ "$rel" =~ ^results/[0-9a-f-]{36}\.jsonl$ ]] || { echo "Confira $batch/run.log"; exit 1; }
+    file=${rel##*/}
+    cp "apps/mcp-experiments/$rel" "$batch/$file"
+    (cd "$batch" && sha256sum "$file" run.log > SHA256SUMS)
+    end=$(date -u +%FT%TZ)
+    status=$(tail -n1 "$batch/$file" | jq -er .type || echo incomplete)
+    jq -cn --argjson block "$block" --argjson pos "$position" --arg t "$t" --arg suite "$suite" \
+      --argjson seed "$seed" --arg id "${file%.jsonl}" --arg sha "$(cut -d' ' -f1 "$batch/SHA256SUMS"|head -1)" \
+      --arg commit "$rev" --arg start "$start" --arg end "$end" --arg status "$status" --argjson code "$code" \
+      --arg path "$batch/$file" --arg digest "$digest" \
+      '{externalBlock:$block,treatmentPosition:$pos,descriptionType:$t,suite:$suite,orderSeed:$seed,modelSeed:42,
+        runId:$id,commit:$commit,modelDigest:$digest,startedAt:$start,finishedAt:$end,status:$status,
+        exitCode:$code,journalPath:$path,journalSHA256:$sha}' >> "$dir/batches.jsonl"
+    [[ "$code" == 0 && "$status" == complete ]] || { echo "Interrompido em $batch"; exit 1; }
+    expected=30
+    if [[ "$suite" == coordination ]]; then expected=4; fi
+    jq -se --arg t "$t" --argjson n "$expected" --arg digest "$digest" '
+      .[0].descriptionType==$t and .[0].policy.errorPolicy=="recover" and .[0].protocol.systemMessage!=null and
+      .[2].modelDigest==$digest and ([.[]|select(.type=="result")]|length)==$n and
+      all(.[]|select(.type=="agent"); .raw.stopReason!="model_error" and .raw.stopReason!="write_outcome_unknown")' "$batch/$file" >/dev/null
+    monitor > "$batch/after.txt"
+  done
+done
+echo "Bloco $block concluído"
+BLOCO
+bash -n "$HOME/academic-mcp-research/bloco.sh"
+```
+
+O tratamento é exportado no processo do roteiro e prevalece sobre o arquivo nos dois clientes. O MCP mantém o último tratamento. Ao voltar ao uso manual alinhe `DESCRIPTION_TYPE` com a identidade ou reaplique a seção 4. O executor valida o manifesto antes do primeiro reset. O monitoramento do roteiro verifica as fronteiras de lote. Falhas gravadas como resultado individual não necessariamente encerram a execução do lote.
+
+### Iniciar somente um bloco novo
+
+No Fedora, crie uma sessão interativa. Dentro dela, escolha **um único número** ainda não iniciado. O exemplo executa 136 posições reais. Use 2 ou 3 somente na vez correspondente.
+
+```bash
+tmux new -s academic
 ```
 
 ```bash
-npm --prefix apps/mcp-experiments run benchmark -- --suite coordination --domain-context --repetitions 3 --order-seed 20261228
+systemd-inhibit --what=sleep:idle --mode=block --who=Academic-MCP \
+  --why="Coleta sequencial" bash "$HOME/academic-mcp-research/bloco.sh" 1
 ```
 
-Antes da coleta científica, confira `git status -sb` e use um commit limpo. Para mudar o tratamento, siga a seção 4. Mantenha commit, digest do modelo, versão do Ollama, parâmetros, suíte, dados, ordem e contexto fixos. Registre separadamente as máquinas. WSL, CPU, memória disponível e aceleração podem alterar a latência. Não compare tratamentos executados cada um em um hardware diferente como se a descrição fosse a única variável.
+No Ubuntu WSL, dentro do tmux, substitua o comando com systemd por `bash "$HOME/academic-mcp-research/bloco.sh" 1` após configurar o host Windows. Use Ctrl+B e depois D para sair do terminal mantendo a sessão. Volte com `tmux attach -t academic`. Confira `systemd-inhibit --list` no Fedora e acompanhe `tail -f` no run.log do lote. Verifique o encerramento e o manifesto antes do próximo bloco. Não execute simultaneamente outro coletor nem altere o repositório durante a coleta.
+
+### Falhas e retomada
+
+Preserve bloqueios, respostas incorretas, limites e timeouts individuais. Inspecione timeouts repetidos. Diante de indisponibilidade, divergência de identidade, falha de restauração ou escrita incerta, pare e investigue. O script não faz novas tentativas de escrita. Se houver queda abrupta antes do arquivamento, procure `[JOURNAL]` em run.log, copie o diário original e o log para arquivo privado, gere hashes e registre a posição interrompida. Nunca remova um diretório de bloco para liberar a repetição automática.
+
+Confira os últimos eventos e o número de posições iniciadas. Defina DIARIO com o caminho absoluto do original, inclusive se não houver evento agent.
+
+```bash
+tail -n 1 "$DIARIO" | jq '{type,order,scenarioId,error}'
+jq -s '[.[]|select(.type=="reset_started")]|length' "$DIARIO"
+```
+
+Só use `--resume` após `failure` registrado, lote validado, posição iniciada e sufixo pendente. Preserve o mesmo commit, estado Git, modelo, máquina, variáveis e tratamento. Use o mesmo bloqueio de suspensão. Leia a [política de retomada](apps/mcp-experiments/ISOLATION.md#retomada-manual) antes de executar. A retomada restaura dados.
+
+```bash
+npm --prefix apps/mcp-experiments run benchmark -- --resume "$DIARIO"
+```
+
+O novo UUID cobre apenas posições sem `reset_started`. Guarde JSONL pai, filho e marcador .resume juntos. Acrescente ao manifesto outra linha para o filho com mesmo bloco, posição, tratamento, suíte e seed, seu caminho, hash, status e `parentRunId` do pai. Analise por raiz e ordem, substituindo só posições não iniciadas. Para os lotes seguintes execute apenas os ainda ausentes, com a mesma preparação e ordem em roteiro revisado. Não reinicie o bloco inteiro. Se faltar `failure`, houver linha truncada ou configuração incompatível, a retomada automática é recusada. Preserve o incidente, registre o desvio e decida sobre uma nova coleta identificada separadamente. Não invente eventos no original.
 
 ## 6. Ler, reavaliar e exportar
 
@@ -378,7 +552,7 @@ O novo `[JOURNAL]` pertence ao juiz. Copie só o UUID, sem extensão, no bloco a
 
 ```bash
 read -r -p 'UUID do diário do juiz: ' ID_JUIZ
-JUIZ="$PWD/apps/mcp-experiments/results/$ID_JUIZ.jsonl"
+JUIZ="$(dirname "$DIARIO")/$ID_JUIZ.jsonl"
 if [[ -s "$JUIZ" ]] && head -n 1 "$JUIZ" | jq -e '.type=="judge_start"' >/dev/null; then
   jq 'select(.type=="judgment") | {scenarioId,status,passed,activityCompleted,error}' "$JUIZ"
   npm --prefix apps/mcp-experiments run export -- "$JUIZ"
@@ -407,3 +581,66 @@ Para voltar, use `"${compose[@]}" up -d --no-build` após conferir a configuraç
 | `403` ou `Repository not found` | Confira `git remote -v`, a existência do fork e a conta autenticada. O nome do remoto para publicar difere entre as duas cópias. |
 
 Não compartilhe arquivos de ambiente ou logs sem revisar dados pessoais e credenciais.
+
+### Exportar e reavaliar todos os lotes
+
+Antes de executar, confira oito lotes originais por bloco, mais eventuais filhos, e registre manualmente diários interrompidos que não chegaram ao manifesto. Use somente os manifestos científicos. Cada execução do bloco abaixo cria um diretório privado novo. A exportação preserva falhas mesmo sem agente. O replay exige evento agent completo. Se houver corrupção, interrompa e investigue.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  root="$HOME/academic-mcp-research/scientific"
+  out=$(mktemp -d "$root/analysis-XXXXXX")
+  echo "$out"
+  for b in 1 2 3; do
+    manifest="$root/block-$b/batches.jsonl"
+    jq -e -s 'length>0 and all(.[]; .runId and .journalPath and .journalSHA256)' "$manifest" >/dev/null
+    while IFS= read -r entry; do
+      src=$(jq -er .journalPath <<<"$entry")
+      id=$(jq -er .runId <<<"$entry")
+      [[ "$id" =~ ^[a-f0-9-]{36}$ ]]
+      mkdir "$out/$id"
+      dest="$out/$id/$id.jsonl"
+      cp "$src" "$dest"
+      [[ "$(sha256sum "$dest" | cut -d' ' -f1)" == "$(jq -er .journalSHA256 <<<"$entry")" ]]
+      printf '%s\n' "$entry" > "$out/$id/batch.json"
+      npm --prefix apps/mcp-experiments run export -- "$dest"
+      if grep -q '"type":"agent"' "$dest"; then
+        npm --prefix apps/mcp-experiments run replay -- "$dest"
+      else
+        echo "Sem agente para replay em $id"
+      fi
+    done < "$manifest"
+  done
+)
+```
+
+### Validação independente do juiz
+
+Programe essa etapa depois da coleta. Pré-registre modelo distinto, digest, rubrica semantic-v2, seed e timeout. Confira `ollama list`, `ollama ps` e os digests nos eventos judge_validated. Use `export OLLAMA_JUDGE_SEED=42 OLLAMA_JUDGE_TIMEOUT_MS=1800000` se esses parâmetros forem os aprovados. Para cada cópia elegível em analysis, defina DIARIO com o caminho absoluto, siga a seção 6 e exporte também o diário de julgamento. Não execute dois modelos simultaneamente. Compare sourceDigest ao SHA-256 da coleta e vincule por sourceRunId e order. Preserve inválidos, timeouts e nulos.
+
+Selecione previamente uma amostra estratificada por cenário e tratamento. Dois avaliadores humanos devem pontuar independentemente os mesmos dados de judgeInput, sem acesso ao tratamento, à nota do modelo ou à avaliação um do outro. Registre notas de 0 a 4, aplicabilidade, justificativas e citações. Reporte concordância, divergências e cobertura antes de adjudicar conforme a [rubrica](apps/mcp-experiments/BENCHMARK.md#rubrica-semantic-v2). Um resultado estrutural favorável não valida por si só a interpretação semântica.
+
+## 8. Checklist de instalação limpa no Windows 11
+
+- [ ] Registrar versão Windows, virtualização, Ubuntu em WSL 2, Docker Desktop Linux integrado e recursos da VM.
+- [ ] Conferir energia do Windows, espaço, Git, Bash, tmux, jq, curl, openssl, flock, Node, npm e Compose.
+- [ ] Clonar no disco Linux, fixar o SHA da seção 1, conferir árvore limpa e scripts LF.
+- [ ] Instalar com npm ci, gerar Prisma, compilar e passar nos testes da seção 3.
+- [ ] Criar credenciais locais, validar quatro bancos, migrações e identidade.
+- [ ] Executar teste de integração autorizado e conferir isolamento e hashes iguais.
+- [ ] Conferir Ollama, digest, parâmetros efetivos e quatro tratamentos em piloto separado.
+- [ ] Validar registro dos blocos, preservação, hashes, replay, CSV e julgamento independente.
+- [ ] Arquivar evidências, desvios e limitações antes de declarar reprodução.
+
+## Apêndice exclusivo do mantenedor
+
+A publicação é separada da coleta. No clone em que `meu-fork` é o remoto de escrita, confira branch e diff e publique somente commits revisados. Nenhum pesquisador precisa publicar para reproduzir.
+
+```bash
+git remote -v
+git status -sb
+git log -2 --oneline
+git push meu-fork research/experimental-validation-rogerio
+```
