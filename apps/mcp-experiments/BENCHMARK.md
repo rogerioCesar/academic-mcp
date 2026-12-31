@@ -1,5 +1,7 @@
 # Benchmark experimental da Sprint 2
 
+[Sprint 9.5 — métricas complementares e proposta de protocolo experimental](EXPERIMENTAL-PROTOCOL.md)
+
 A referência é **2026-12-26T12:00:00Z** (meio-dia UTC). Os 30 cenários usam os mesmos contratos em todos os tratamentos de descrição. Os blocos SC01–10, SC11–20 e SC21–30 têm complexidade baixa, média e alta, respectivamente. Na CLI, SC01 corresponde a `sc-1`.
 
 ## Matriz de revisão

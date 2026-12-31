@@ -1,3 +1,4 @@
+import { supplementaryVersion } from './evaluators/supplementary-metrics.js';
 import { collection } from './benchmark/integrity.js';
 import { summarizeEvaluations } from './evaluators/selection.js';
 import type { Trial } from './benchmark/plan.js';
@@ -91,6 +92,7 @@ export function readRuns(text: string) {
   }
   if (!results.length) throw new Error('No complete agent records');
   return {
+    sourceEvaluatorVersions: rows[0]?.evaluatorVersions ?? null,
     runId,
     descriptionType,
     results,
@@ -104,6 +106,7 @@ export function readRuns(text: string) {
 
 export function replay(text: string) {
   const {
+    sourceEvaluatorVersions,
     runId,
     descriptionType,
     results,
@@ -125,6 +128,9 @@ export function replay(text: string) {
       results.map((row) => row.scored.evaluation),
       planned,
     ),
+    sourceEvaluatorVersions,
+    supplementarySource: 'recalculated',
+    supplementaryVersion,
     evaluatorVersions: scoringVersions,
     results: results.map(({ agent, scored, ...trial }) => ({
       ...trial,

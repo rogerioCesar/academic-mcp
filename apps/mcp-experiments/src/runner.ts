@@ -34,7 +34,7 @@ export async function executeScenario(
     history,
   } = raw;
   const start = performance.now();
-  const { evaluation, databaseEffects } = scoreRun(
+  const { evaluation, databaseEffects, supplementaryMetrics } = scoreRun(
     scenario,
     raw,
     referenceTime,
@@ -73,6 +73,7 @@ export async function executeScenario(
 
     evaluation: {
       deterministicEvaluation: evaluation,
+      supplementaryMetrics,
       databaseEffects,
       llmEvaluation: null,
       activityCompleted: null,

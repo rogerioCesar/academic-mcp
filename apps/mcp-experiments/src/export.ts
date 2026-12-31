@@ -1,3 +1,4 @@
+import { supplementary } from './evaluators/supplementary-metrics.js';
 import { readJournal } from './benchmark/integrity.js';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -166,7 +167,17 @@ export function exportJournal(text: string) {
     }
     if (e.type === 'agent') {
       const { metrics, stopReason, executionError, toolCalls } = e.raw;
+      const extra = supplementary(e.raw);
       Object.assign(current, {
+        supplementaryVersion: extra.version,
+        supplementarySource: 'recalculated',
+        countersConsistent: extra.countersConsistent,
+        ...extra.dispatch,
+        invalidRepetitionsAvailable: extra.invalidRepetitions !== null,
+        recoveryAvailable: extra.recovery !== null,
+        ...extra.invalidRepetitions,
+        ...extra.recovery,
+        callsSucceeded: metrics.tools.callsSucceeded,
         stopReason,
         error: executionError,
         agentMs: metrics.latency?.totalDurationMs,

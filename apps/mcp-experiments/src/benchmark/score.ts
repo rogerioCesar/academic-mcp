@@ -1,3 +1,4 @@
+import { supplementary } from '../evaluators/supplementary-metrics.js';
 import { evaluateScenario } from '../evaluators/deterministic-evaluator.js';
 import type { Scenario } from '../types/scenarios.types.js';
 import type { Snapshot } from './session.js';
@@ -28,5 +29,9 @@ export function score(
         evaluation.pathIndex,
       )
     : null;
-  return { evaluation, databaseEffects };
+  return {
+    evaluation,
+    databaseEffects,
+    supplementaryMetrics: supplementary(raw),
+  };
 }
